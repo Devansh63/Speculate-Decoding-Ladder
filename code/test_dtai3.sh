@@ -261,6 +261,9 @@ check "l: off alone, 50 prompts, logprobs 5; lT: thinking, 25, 2048" "grep -q '^
 : > "$W/cells.log"; job PIECE=x12 WL=qa B=2K CELLS="t1 t2 t0 tn a1 a2 c4n c4d"
 check "halves: t1 off+ngram, t2 dflash, t0 off, tn ngram" "grep -q '^gh200r_qa_2K_t1_px12|2K|1|50||||||5 11||qa|$' $W/cells.log && grep -q '^gh200r_qa_2K_t2_px12|2K|1|50|1||||||7 15|qa|$' $W/cells.log && grep -q '^gh200r_qa_2K_t0_px12|2K|1|50||||||||qa|$' $W/cells.log && grep -q '^gh200r_qa_2K_tn_px12|2K|1|50|1|||||5 11||qa|$' $W/cells.log"
 check "halves: a1 ngram, a2 dflash (detailed); c4n off+ngram 5, c4d dflash 4 7 15" "grep -q '^gh200r_qa_2K_a1_px12|2K|1|50|1|detailed||||5 11||qa|$' $W/cells.log && grep -q '^gh200r_qa_2K_a2_px12|2K|1|50|1|detailed|||||7 15|qa|$' $W/cells.log && grep -q '^gh200r_qa_2K_c4n_px12|2K|4|128||||||5||qa|$' $W/cells.log && grep -q '^gh200r_qa_2K_c4d_px12|2K|4|128|1||||||4 7 15|qa|$' $W/cells.log"
+mkdir -p "$W/root/results/gh200r_qa_2K_t2_px13"; printf '{}\n{}\n' > "$W/root/results/gh200r_qa_2K_t2_px13/results.jsonl"
+: > "$W/cells.log"; job PIECE=x13 WL=qa B=2K CELLS="t2 l"
+check "a rerun skips a cell that already has a row per arm" "grep -q 'cell t2 already has 2 of 2 rows; skipped' $W/job.log && ! grep -q '_t2_px13' $W/cells.log && grep -q '_l_px13' $W/cells.log"
 : > "$W/cells.log"; job PIECE=x6 WL=mix B=mix CELLS="c8"
 check "mix: 64 prompts under load" "grep -q '^gh200r_mix_mix_c8_px6|mix|8|64|' $W/cells.log"
 job PIECE=x7 WL=nosuch B=2K CELLS="t"
@@ -288,6 +291,14 @@ mkdir -p "$W/root/results/gh200r_qa_2K_l_pqa2s4" && echo '{}' > "$W/root/results
 : > "$W/sbatch.log"; (cd "$CODE" && PACE=0 bash submit_dtai3.sh TIERS=0 ONLY="qa2" GO=1) > "$W/rerun.log" 2>&1
 check "a rerun skips pieces already queued or with results, submits the rest" "grep -q 'qa2s2 .*already queued, skipped' $W/rerun.log && grep -q 'qa2s4 .*results exist, skipped' $W/rerun.log && [ \$(grep -c . $W/sbatch.log) = 2 ] && grep -q 'PIECE=qa2s1 ' $W/sbatch.log && grep -q 'PIECE=qa2s3 ' $W/sbatch.log"
 rm -f "$W/queued.txt"
+printf '#!/bin/bash\n[ -f "%s/pending.txt" ] && cat "%s/pending.txt"\n' "$W" "$W" > "$W/bin/squeue"
+printf '#!/bin/bash\necho "$@" >> "%s/scontrol.log"\n' "$W" > "$W/bin/scontrol"; chmod +x "$W/bin/squeue" "$W/bin/scontrol"
+printf '901|dtai3-qa_2K-pqa2s1|30:00\n902|dtai3-qa_2K-pqa2s2|20:00\n903|dtai3-qa_32K-pqa32Las2|1:00:00\n' > "$W/pending.txt"
+(cd "$CODE" && RETIME=1 bash submit_dtai3.sh TIERS=0) > "$W/retime0.log" 2>&1
+check "RETIME without GO only plans" "grep -q 'plan only' $W/retime0.log && [ ! -f $W/scontrol.log ]"
+(cd "$CODE" && RETIME=1 GO=1 bash submit_dtai3.sh TIERS=0) > "$W/retime.log" 2>&1
+check "RETIME lowers batch-1 limits from the expected time, leaves load cells, never raises" "grep -q 'JobId=901 TimeLimit=20' $W/scontrol.log && grep -q 'JobId=902 TimeLimit=10' $W/scontrol.log && ! grep -q 'JobId=903' $W/scontrol.log && ! grep -q 'TimeLimit=30' $W/scontrol.log"
+rm -f "$W/pending.txt"
 check "SKIP takes the table's tag and drops every part of it" "! grep -q 'qa2s' $W/skip.log && grep -q 'qa32Las1' $W/skip.log"
 check "one GPU, 16 cores, 64g, ghx4" "grep -q -- '--partition=ghx4 --account=acct --nodes=1 --gpus-per-node=1 --cpus-per-task=16 --mem=64g' $W/sbatch.log"
 check "job name matches the feeder's pattern" "[[ 'dtai3-eq_mdqa_realpad_8K-peqmdR' =~ ^dtai3-(.+)-p[A-Za-z0-9]+\$ ]]"

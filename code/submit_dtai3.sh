@@ -306,6 +306,38 @@ done_already () {  # $1 wl $2 b $3 cells $4 piece
   for c in $3; do [ -s "$LADDER_ROOT/results/gh200r_$1_$2_${c}_p$4/results.jsonl" ] || return 1; done
   return 0
 }
+# RETIME=1 (28 Nov): lower the limits of pieces already waiting, from the
+# expected time instead of the worst case. The first 36 pieces ran at most
+# 1.35 times their expected time and at most 8 minutes against 20-minute
+# limits; no 30-minute piece had started. New limit: the expected time times
+# 1.5 plus 1.5 minutes, rounded up to 10, 15, 20 or 30; never raised. Batch-1
+# pieces only (the kind measured so far).
+if [ "${RETIME:-0}" = "1" ]; then
+  mins () { awk -F'[-:]' '{ if (NF==4) print $1*1440+$2*60+$3; else if (NF==3) print $1*60+$2; else print $1 }' <<< "$1"; }
+  WAITING=$(squeue -u "${USER:-$(id -un)}" -h -t PD -o "%i|%j|%l" 2>/dev/null || true)
+  nchg=0; nkeep=0
+  while IFS='|' read -r kind tier piece wl b cells lim1 rows worst exp wall; do
+    [ "$kind" = "SUB" ] || continue
+    # Load cells and thinking cells keep their limits: no piece of either kind
+    # had run when this was written, so their expected times are unchecked.
+    case " $cells " in *" c"[0-9]*|*T*) continue ;; esac
+    line=$(grep -F "|dtai3-${wl}_${b}-p$piece|" <<< "$WAITING" || true)
+    [ -n "$line" ] || continue
+    jid=${line%%|*}; cur=$(mins "${line##*|}")
+    new=$(awk -v e="$exp" 'BEGIN { n = e * 1.5 + 1.5; print (n <= 10 ? 10 : n <= 15 ? 15 : n <= 20 ? 20 : 30) }')
+    if [ "$new" -lt "$cur" ]; then
+      printf '%-10s %-13s %4s -> %2s min   (expected %s)\n' "$jid" "$piece" "$cur" "$new" "$exp"
+      [ "$GO" = "1" ] && scontrol update JobId="$jid" TimeLimit="$new"
+      nchg=$((nchg + 1))
+    else
+      nkeep=$((nkeep + 1))
+    fi
+  done <<< "$PLAN"
+  echo; echo "$nchg waiting pieces to lower, $nkeep kept."
+  [ "$GO" = "1" ] && echo "applied." || echo "plan only. Add GO=1 to apply."
+  exit 0
+fi
+
 printf '%-4s %-13s %-22s %-5s %-16s %5s %6s %6s  %s\n' tier piece workload bucket cells rows worst expect status
 total=0; nwall=0; n=0; nsub=0; seen=" "
 SUBMITTED=()

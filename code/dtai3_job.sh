@@ -101,6 +101,14 @@ cell () {  # $1 cell name, then KEY=VALUE pairs for router_cell.sh
     export BUCKET="$B" LADDER_DATA="$ROUTER/$WL" LADDER_OUT="$RES/gh200r_${WL}_${B}_${name}_p$PIECE"
     [ -n "$PCW" ] && export PC="$PCW"
     for kv in "$@"; do export "$kv"; done
+    # A rerun of a piece (after a timeout, say) skips a cell that already has
+    # a row for every arm, so finished cells are not measured twice (28 Nov).
+    want=$(( ${SKIP_OFF:-0} == 1 ? 0 : 1 ))
+    for k in ${K_NGRAM_GPU-5 11} ${K_DFLASH-7 15}; do want=$((want + 1)); done
+    have=$(grep -c . "$LADDER_OUT/results.jsonl" 2>/dev/null || true)
+    if [ "${have:-0}" -ge "$want" ]; then
+      echo "cell $name already has $have of $want rows; skipped"; exit 0
+    fi
     bash "$CELLSH"
   )
   local rc=$?

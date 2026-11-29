@@ -373,6 +373,12 @@ bash push_dtai3.sh "results: dtai3 tier 0 pieces <job ids>"
   builds 80 rows per category, `test_dtai3.sh` 59 of 59, `test_dtai2.sh` 116
   of 116, a pilot of `gen_router_ai.py` against the mock (10 of 10).
 
+- 28 Nov evening, on the first 35 pieces from DeltaAI: see LOG 28 Nov
+  (evening). In short, every cell complete; the logprob cell does not change
+  the output; n-gram k 5 and 11 and DFlash k 7 write greedy's tokens; DFlash
+  k 15 does not (often within 90 tokens). Pieces took at most 8 minutes, so
+  `RETIME=1` lowers waiting limits.
+
 ## 10. Known limits
 
 - Not observed on a GH200: token-id prompts and `stop_token_ids` through vLLM
@@ -389,6 +395,9 @@ bash push_dtai3.sh "results: dtai3 tier 0 pieces <job ids>"
 - `agent` rows share SWE-agent's system prompt, so with prefix caching on
   (the default) every agent prefill reuses it. That is how an agent is served,
   and it is the same for every arm, so it is kept.
+- DFlash k 15 is not greedy-equivalent in this setup (LOG 28 Nov, evening):
+  its timing rows measure a different text, and its step labels apply to the
+  greedy sequence only up to each prompt's first divergence.
 - The `l` cell's confidence comes from the off arm. Under lossless greedy
   decoding the speculative arms write the same tokens, so it applies to them
   up to the first divergence (n-gram k 11 and DFlash k 15 diverged from greedy

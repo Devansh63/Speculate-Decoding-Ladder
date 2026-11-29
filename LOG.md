@@ -70,6 +70,39 @@ directory overwrites the first.
 
 ---
 
+## 28 Nov 2026 (evening): first 35 dtai3 pieces checked; DFlash k=15 is not lossless
+
+**State at 21:00.** 35 pieces finished (every one a 20-minute piece; no
+30-minute piece had started), 166 waiting, none failed. Tier 2's first
+submission was refused ("Resource temporarily unavailable", sbatch's retries
+used up), so `submit_dtai3.sh` now paces submissions (`PACE`, default 0.5 s)
+and skips pieces already queued or finished; tiers 0, 2 and 3 then went in.
+Results pushed (`57b0123`).
+
+**Checks on the 35 pieces** (results/gh200r):
+- Workload manifest against an independent build: all 39 files that do not
+  depend on download shards or on DeepSeek are byte-identical.
+- Every cell has one row per arm, chat format, `per_request_spec_seen` and
+  `logprobs_seen` equal to the prompt count.
+- Natural stops: agent and padding-test 100%, RAG-quote about 95%, MT-bench
+  92%, code edits 68 to 98%, WildChat 36 to 62% (long answers reach 1,024).
+- Same tokens as greedy (off arm, or the majority where off has not run yet):
+  the off arm with and without logprobs, 190 of 190 prompts; n-gram k 5 and
+  DFlash k 7, all but a few long WildChat answers that drift after 300 to 970
+  tokens; n-gram k 11 likewise (in the raw-format dtai2 runs it diverged).
+  **DFlash k 15 is not**: 3 of 50 WildChat 2K prompts identical, 24 of 78
+  MT-bench, 24 of 62 RAG-quote 2K, about 80% of code and agent prompts, often
+  within the first 10 to 90 tokens and sometimes at the first token. Every
+  run used the same DFlash snapshot (`9b41424b`) and the same attention
+  backend (FlashAttention 3, in the logs), so it is neither. Consequence: k 15
+  rows time a different text, and its step labels align to greedy only up to
+  the first divergence, which is computable per prompt.
+- Time: every piece took 1.8 to 8.1 minutes against 20; actual over expected
+  at most 1.35. So `submit_dtai3.sh RETIME=1` lowers waiting batch-1 pieces'
+  limits to the expected time times 1.5 plus 1.5 (10, 15 or 20 minutes for
+  218 of them); load and thinking pieces keep theirs until one has run.
+  `dtai3_job.sh` now skips, on a rerun, a cell that already has a row per arm.
+
 ## 28 Nov 2026 (later): dtai3 re-planned into 272 pieces of 30 minutes or less
 
 **Why.** 84 of the 103 queued pieces had 1-hour limits, ghx4 had 5,195 jobs
