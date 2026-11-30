@@ -297,7 +297,7 @@ printf '901|dtai3-qa_2K-pqa2s1|30:00\n902|dtai3-qa_2K-pqa2s2|20:00\n903|dtai3-qa
 (cd "$CODE" && RETIME=1 bash submit_dtai3.sh TIERS=0) > "$W/retime0.log" 2>&1
 check "RETIME without GO only plans" "grep -q 'plan only' $W/retime0.log && [ ! -f $W/scontrol.log ]"
 (cd "$CODE" && RETIME=1 GO=1 bash submit_dtai3.sh TIERS=0) > "$W/retime.log" 2>&1
-check "RETIME lowers batch-1 limits from the expected time, leaves load cells, never raises" "grep -q 'JobId=901 TimeLimit=20' $W/scontrol.log && grep -q 'JobId=902 TimeLimit=10' $W/scontrol.log && ! grep -q 'JobId=903' $W/scontrol.log && ! grep -q 'TimeLimit=30' $W/scontrol.log"
+check "RETIME lowers batch-1 limits from the expected time, leaves load cells, never raises" "! grep -q 'JobId=901' $W/scontrol.log && grep -q 'JobId=902 TimeLimit=15' $W/scontrol.log && ! grep -q 'JobId=903' $W/scontrol.log && grep -q '1 waiting pieces to lower, 1 kept' $W/retime.log"
 rm -f "$W/pending.txt"
 check "SKIP takes the table's tag and drops every part of it" "! grep -q 'qa2s' $W/skip.log && grep -q 'qa32Las1' $W/skip.log"
 check "one GPU, 16 cores, 64g, ghx4" "grep -q -- '--partition=ghx4 --account=acct --nodes=1 --gpus-per-node=1 --cpus-per-task=16 --mem=64g' $W/sbatch.log"

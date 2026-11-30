@@ -209,9 +209,12 @@ DEC = {  # ms per token, batch 1, measured (dtai2)
 }
 STEP = {"2K": {4: 6.15, 8: 6.57, 16: 7.4, 32: 9.8}, "8K": {4: 6.9, 8: 8.2, 16: 11.3},
         "16K": {2: 7.5, 4: 8.5, 8: 12.0}, "32K": {2: 8.3, 4: 10.4, 8: 16.2}, "mix": {8: 11.0, 16: 16.0}}
-OUT = {"qa": 600, "code": 300, "summ": 600, "fewshot": 80, "mdqa": 60, "ragquote": 400, "codeedit": 700,
-       "codeedit_ai": 600, "chat": 550, "agent": 350, "synth": 500, "twins_real": 550, "twins_ai": 550,
-       "mix": 600, "sb_mt": 700, "sb_trans": 80, "sb_summ": 250, "sb_qa": 150, "sb_math": 350, "sb_rag": 300}
+# Answer length per workload, tokens: measured on the first 157 dtai3 pieces
+# (29 Nov; mean per answer, plus about 10%), guesses only for the workloads
+# no piece had run (twins, mix, eq LLM padding).
+OUT = {"qa": 660, "code": 740, "summ": 540, "fewshot": 45, "mdqa": 10, "ragquote": 300, "codeedit": 410,
+       "codeedit_ai": 800, "chat": 880, "agent": 160, "synth": 330, "twins_real": 880, "twins_ai": 880,
+       "mix": 660, "sb_mt": 460, "sb_trans": 30, "sb_summ": 220, "sb_qa": 330, "sb_math": 280, "sb_rag": 320}
 B1 = {"t": ["off", "ng5", "ng11", "df7", "df15"], "t1": ["off", "ng5", "ng11"], "t2": ["df7", "df15"],
       "a": ["ng5", "ng11", "df7", "df15"], "a1": ["ng5", "ng11"], "a2": ["df7", "df15"], "l": ["off"],
       "t0": ["off"], "tn": ["ng5", "ng11"]}
@@ -223,7 +226,7 @@ def out_tok(wl, think, worst):
     cap = 2048 if think else 1024
     if worst:
         return cap
-    o = OUT.get(wl, 60 if "mdqa" in wl else 80 if "fewshot" in wl else 500)
+    o = OUT.get(wl, 10 if "mdqa" in wl else 45 if "fewshot" in wl else 600)
     return min(cap, o * (2.5 if think else 1))
 
 def cell_min(wl, b, cell, n1, nl, nT, worst):
@@ -310,8 +313,10 @@ done_already () {  # $1 wl $2 b $3 cells $4 piece
 # expected time instead of the worst case. The first 36 pieces ran at most
 # 1.35 times their expected time and at most 8 minutes against 20-minute
 # limits; no 30-minute piece had started. New limit: the expected time times
-# 1.5 plus 1.5 minutes, rounded up to 10, 15, 20 or 30; never raised. Batch-1
-# pieces only (the kind measured so far).
+# 1.7 plus 1.5 minutes, rounded up to 10, 15, 20 or 30; never raised. Batch-1
+# pieces only (the kind measured so far). 29 Nov: 1.7, not 1.5, because the
+# first 157 pieces ran at up to 1.54 times the expected time computed with the
+# measured answer lengths now in OUT (median 0.94).
 if [ "${RETIME:-0}" = "1" ]; then
   mins () { awk -F'[-:]' '{ if (NF==4) print $1*1440+$2*60+$3; else if (NF==3) print $1*60+$2; else print $1 }' <<< "$1"; }
   WAITING=$(squeue -u "${USER:-$(id -un)}" -h -t PD -o "%i|%j|%l" 2>/dev/null || true)
@@ -324,7 +329,7 @@ if [ "${RETIME:-0}" = "1" ]; then
     line=$(grep -F "|dtai3-${wl}_${b}-p$piece|" <<< "$WAITING" || true)
     [ -n "$line" ] || continue
     jid=${line%%|*}; cur=$(mins "${line##*|}")
-    new=$(awk -v e="$exp" 'BEGIN { n = e * 1.5 + 1.5; print (n <= 10 ? 10 : n <= 15 ? 15 : n <= 20 ? 20 : 30) }')
+    new=$(awk -v e="$exp" 'BEGIN { n = e * 1.7 + 1.5; print (n <= 10 ? 10 : n <= 15 ? 15 : n <= 20 ? 20 : 30) }')
     if [ "$new" -lt "$cur" ]; then
       printf '%-10s %-13s %4s -> %2s min   (expected %s)\n' "$jid" "$piece" "$cur" "$new" "$exp"
       [ "$GO" = "1" ] && scontrol update JobId="$jid" TimeLimit="$new"

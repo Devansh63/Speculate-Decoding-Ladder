@@ -70,6 +70,29 @@ directory overwrites the first.
 
 ---
 
+## 29 Nov 2026 (evening): 157 of 271 dtai3 pieces done; 25 limits too tight
+
+**State at 20:40.** 157 pieces finished, 114 waiting, none failed or timed
+out; 12.2 GPU-hours used; ghx4 jobs ahead of ours fell from 729 to 493 in 23
+hours. Tiers 0 and 1: 61 of 95 and 90 of 109 done; tier 2: 6 of 45; tier 3: 0
+of 22. Results pushed (`0218906`): 172 cell directories, every one with a row
+per arm, chat format, full per-request acceptance and logprobs.
+
+**Same tokens as the off arm**, over every workload and length with an off
+run: n-gram k 5 1,419 of 1,422 prompts, n-gram k 11 1,416 of 1,422, DFlash
+k 7 1,840 of 1,850, **DFlash k 15 948 of 1,850 (51%)**, and 0 of 25 at 32K for
+both QA and summarisation.
+
+**Answer lengths** were guessed for the planner; measured means (tokens):
+code 672 (guessed 300), WildChat 802 (550), Spec-Bench QA 296 (150); others
+at or under the guess (agent 139, mdqa 7, fewshot 39). `OUT` in
+`submit_dtai3.sh` now holds the measured values. With them, pieces ran at a
+median 0.94 and at most 1.54 times the expected time, so `RETIME` now uses
+1.7 times plus 1.5. Code pieces had come within 88% of their 15-minute
+limits. 25 waiting pieces had limits below 1.69 times their corrected
+expected time (qa2s1 qa2s3 qa8s1 qa8s4 code32as1 summ2as1 chat2s1 chat2s3 chat8ts1 chat8as2 cea2s1 cea2s3 cea8s1 cea8s3 cea8s4 cea16ts2 cea16as1 twRs1 twRs2 twRs3 twRs4 twAs1 twAs2 twAs3 twAs4); they are cancelled and resubmitted at their planned
+limits, then retimed. About 18.6 GPU-hours expected for what is left.
+
 ## 28 Nov 2026 (evening): first 35 dtai3 pieces checked; DFlash k=15 is not lossless
 
 **State at 21:00.** 35 pieces finished (every one a 20-minute piece; no
