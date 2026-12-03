@@ -70,6 +70,15 @@ directory overwrites the first.
 
 ---
 
+## 2 Dec 2026 (later): dtai3 full analysis written up
+
+- Thinking-mode cells analysed, plus padding speedups, Spec-Bench and
+  cross-validated simple routers; numbers added to
+  `notes/2026-12-02-dtai3-complete.md` section 4.
+- New scripts: `code/dtai3_router_cv.py`, `code/dtai3_method_checks.py`.
+- A longer report with charts is in a doc in Devansh's Claude account; the
+  note above is the record in the repo.
+
 ## 2 Dec 2026: dtai3 complete
 
 All 271 queued pieces plus the smoke piece finished (303 cells, 705 arm rows),

@@ -62,7 +62,50 @@ Next-step acceptance follows the previous step's (Spearman +0.77 n-gram,
 - AI-written chat requests behave like the real WildChat requests they copy
   (both 100% DFlash, no per-prompt gain).
 
+## 4. Added later on 2 Dec: simple routers, padding speedups, Spec-Bench, thinking mode
+
+Scripts: `code/dtai3_router_cv.py`, `code/dtai3_method_checks.py` (run from
+`results/gh200r`).
+
+Simple routers, 5-fold cross-validation grouped by source document, on the
+2,658 batch-1 prompts where n-gram k 5 and 11 and DFlash k 7 all wrote the
+off arm's text. Against always using DFlash k 7: a router keyed on workload
+and length is 7.0% faster (66% of the possible gain); adding request type
+gives 8.4% (80%); the per-prompt best is 10.5% on this set. Not the same
+comparison as section 2's 7.0%, which is the per-prompt best against each
+workload's best single arm.
+
+Padding at 8K, decode speedup on prompts with greedy's text (n-gram k 5 /
+DFlash k 7): few-shot natural 1.02 / 1.37, real padding 1.02 / 1.37,
+DeepSeek padding 1.02 / 1.32, repeated sentences 1.02 / 1.13; multi-doc QA
+natural 1.30 / 1.15, real 1.35 / 1.19, DeepSeek 1.19 / 0.95, repeated 1.23 /
+0.94. Multi-doc QA answers are 5 to 8 tokens, so those labels are noisy.
+
+Twins (n-gram k 5 / DFlash k 7): real 1.18 / 2.16, AI-written 1.15 / 2.05.
+
+Spec-Bench, 78 prompts compared per category (n-gram k 5 / DFlash k 7):
+multi-turn 1.09 / 2.37, translation 1.01 / 2.14, summarisation 1.15 / 1.90,
+QA 1.10 / 2.06, math 1.19 / 3.94, RAG 1.12 / 2.24. DFlash fastest on every
+prompt.
+
+Thinking mode, QA, 25 prompts per length, 2,048-token cap. Only 62 to 70% of
+thinking runs keep greedy's text (n-gram k 5 33/50, k 11 31/50, DFlash k 7
+35/50, DFlash k 15 0/50), so these are tokens per second over all prompts:
+
+| QA | n-gram k 5 | n-gram k 11 | DFlash k 7 | DFlash k 15 | answer |
+|----|-----------:|------------:|-----------:|------------:|-------:|
+| 2K normal   | 1.29 | 1.31 | 2.69 | -    | 581 |
+| 2K thinking | 1.26 | 1.28 | 2.11 | 2.28 | 1,316 |
+| 8K normal   | 1.32 | 1.34 | 2.11 | -    | 598 |
+| 8K thinking | 1.29 | 1.32 | 1.73 | 1.96 | 1,271 |
+
+Normal rows are decode time on matching prompts; on the thinking rows'
+matching subset DFlash k 7 gives 2.09 and 1.69, so the measures agree.
+Thinking doubles answer length and cuts DFlash k 7's gain by about a fifth;
+n-gram barely moves. DFlash still wins QA.
+
 ## Not yet analysed
 
-Thinking mode (`tT`, `aT`, `lT`), the mixed-length batches beyond the table,
-16K under load, and a trained router (none trained yet; this is the data).
+The mixed-length batches beyond the table, 16K under load, the offline
+n-gram replay for step-level labels, and a trained router (none trained yet;
+this is the data).
