@@ -70,6 +70,20 @@ directory overwrites the first.
 
 ---
 
+## 2 Dec 2026: dtai3 complete
+
+All 271 queued pieces plus the smoke piece finished (303 cells, 705 arm rows),
+none failed or timed out; pushed `5779d75`. Audit: every cell has a row per
+arm, chat format, full per-request acceptance and logprobs; no planned cell is
+missing. Headline results in `notes/2026-12-02-dtai3-complete.md`: the
+crossover holds in chat format and its position depends on how much the answer
+copies (2K to 8K for code edits and multi-doc QA, 16K agent traces, 32K code
+and RAG-quote, not before 32K for QA); a per-prompt router could be 7.0%
+faster than each workload's best single arm (10.5% than DFlash k 7
+everywhere), concentrated in code edits, multi-doc QA, code, agent and
+RAG-quote; repeated-sentence padding distorts winners, real and LLM padding
+agree. Scripts: `code/dtai3_speedups.py`, `code/dtai3_first_look.py`.
+
 ## 29 Nov 2026 (evening): 157 of 271 dtai3 pieces done; 25 limits too tight
 
 **State at 20:40.** 157 pieces finished, 114 waiting, none failed or timed
