@@ -104,6 +104,35 @@ matching subset DFlash k 7 gives 2.09 and 1.69, so the measures agree.
 Thinking doubles answer length and cuts DFlash k 7's gain by about a fifth;
 n-gram barely moves. DFlash still wins QA.
 
+## 5. Earlier jobs against dtai3 (added 2 Dec, night)
+
+Script: `code/past_vs_dtai3.py` (run from the repo root). Earlier rows:
+`results/a40` (47), `results/a40_c10` (4), `results/a100` (15),
+`results/gh200` (549, dtai2). Compared with dtai3, never pooled.
+
+- Raw against chat on the same 525 prompts (QA at 2K, 8K, 32K; code,
+  summarisation, few-shot, multi-doc QA at 2K and 8K), batch 1: n-gram k 5 was
+  fastest on most prompts in 2 of 11 cells in raw format (QA 32K 80%,
+  multi-doc QA 8K 76%) and in none in chat. Raw answers ran to 256 tokens;
+  where the real answer is short, n-gram k 5 gave 1.53 to 2.76x in raw format
+  against 1.02 to 1.30x in chat (few-shot, multi-doc QA). Raw overstated
+  n-gram. n-gram k 11 changed greedy's text on 36 to 90% of raw prompts.
+- End to end (prefill included), chat, n-gram k 5 / DFlash k 7: QA 32K 1.25 /
+  1.26 against 1.36 / 1.39 decode-only; multi-doc QA 8K 1.02 / 1.02 (prefill
+  is 89% of a plain request with a 6-token answer).
+- QA at batch 1, whole run, n-gram k 5 / DFlash k 7 at 2K, 8K, 32K: A40 1.15 /
+  1.86, 1.14 / 1.26, 1.08 / 0.83; A100 1.06 / 1.79 (5 prompts), 1.08 / 1.11,
+  0.97 / 0.64; GH200 raw 1.21 / 1.91, 1.25 / 1.46, 1.17 / 1.08; GH200 chat
+  1.29 / 2.61, 1.29 / 1.97, 1.25 / 1.26.
+- Load: DFlash k 4 passes k 7 at 32 requests on QA 2K in raw (1.21 against
+  1.16) and chat (1.66 against 1.60), and on chat code (1.79 against 1.71) and
+  summarisation (1.43 against 1.33). dtai3's load cells cover code,
+  summarisation, few-shot and multi-doc QA at 2K and 8K as well as QA; under
+  load few-shot and multi-doc QA gain nothing (0.94 to 1.04x).
+- Sahil's repeats (`gh200v2_t*_*rep`): DFlash k 15 equal to the off arm's
+  output on 100% of prompts in his four runs, 26 to 64% in Devansh's runs of
+  the same pieces; n-gram k 11 the same share in both; speedups within 2.5%.
+
 ## Not yet analysed
 
 The mixed-length batches beyond the table, 16K under load, the offline

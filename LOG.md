@@ -70,6 +70,16 @@ directory overwrites the first.
 
 ---
 
+## 2 Dec 2026 (night): earlier jobs set against dtai3
+
+- Every earlier result set (`results/a40`, `a40_c10`, `a100`, `gh200`) compared
+  with dtai3, never pooled: raw against chat on the same 525 prompts, QA by
+  GPU, load in both formats, Sahil's repeats, and end-to-end speedups with
+  prefill. Numbers in `notes/2026-12-02-dtai3-complete.md` section 5.
+- New script: `code/past_vs_dtai3.py`.
+- Correction: dtai3's load cells are not QA only; they also cover code,
+  summarisation, few-shot and multi-doc QA at 2K and 8K.
+
 ## 2 Dec 2026 (later): dtai3 full analysis written up
 
 - Thinking-mode cells analysed, plus padding speedups, Spec-Bench and
