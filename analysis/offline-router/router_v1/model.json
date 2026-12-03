@@ -1,0 +1,55 @@
+{
+ "name": "window router v1",
+ "window_tokens": 32,
+ "arms": [
+  "off",
+  "ng5",
+  "ng11",
+  "df7"
+ ],
+ "features": [
+  "log_prompt_tokens",
+  "window_start",
+  "prev_logprob",
+  "prev_gap"
+ ],
+ "feature_notes": {
+  "log_prompt_tokens": "natural log of the templated prompt's token count",
+  "window_start": "answer position of the window's first token (the first window starts at 1)",
+  "prev_logprob": "mean chosen-token log-probability of the target over the previous window; None in the first window",
+  "prev_gap": "mean top-two log-probability gap of the target over the previous window, each capped at 5; None in the first window",
+  "ngram_match_at_start": "n-gram k 11 accepted length if a step started at the window's first token (exact replay)",
+  "concurrency": "requests decoding together"
+ },
+ "target": "log(window seconds of the arm / window seconds of plain decoding), one regressor per arm after 'off'",
+ "model": "sklearn.ensemble.HistGradientBoostingRegressor",
+ "params": {
+  "max_iter": 120,
+  "max_depth": 5,
+  "learning_rate": 0.1,
+  "random_state": 0
+ },
+ "switch_cost_steps": 1.0,
+ "switch_cost_source": "PROVISIONAL: 1 plain step, not measured; replace after the dtai5 resume test",
+ "training": {
+  "prompts": 2319,
+  "source_documents": 1306,
+  "answer_tokens": 832434,
+  "rows": 27057,
+  "ngram_source": "recorded steps",
+  "concurrencies": [
+   1
+  ],
+  "batch1_prompts_csv_sha256": "73dd1f5c0d6afbe2d6a8967251913b69048e6dd834b8b6d58d792eb5737f9181",
+  "steps_json_sha256": "aa192a244b3488e07a0b48e85b1b956d65c1cef18689f140b336113d5e565b03",
+  "ngram_replay_sha256": null,
+  "repo_commit_at_training": "772abc46eacba8a54df7c9de892e895c698728ab"
+ },
+ "packages": {
+  "python": "3.12.6",
+  "numpy": "2.2.0",
+  "pandas": "3.0.1",
+  "scikit-learn": "1.8.0"
+ },
+ "model_sha256": "55b1a58cd24a456353d7c75738b93f98ca83073cbd3af6c376bf8a95da17430b"
+}
