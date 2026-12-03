@@ -30,8 +30,8 @@ python3 analysis/offline-router/window_sim.py        # section 4
   k 15 where a table says "with k 15".
 - **Time of an arm on a prompt.** Its decode seconds per generated token
   times the off arm's token count. Where the arm wrote greedy's tokens this
-  is its measured decode time. Where it did not (2% of prompts for three
-  arms, 51.5% for DFlash k 15) it charges the arm for greedy's answer length
+  is its measured decode time. Where it did not (2% of these prompts for
+  three arms, 55.7% for DFlash k 15) it charges the arm for greedy's answer length
   at the speed it showed on its own text. Section 3 checks that rule.
   End to end adds the arm's own prefill seconds.
 - **Time saved** is `1 - policy time / baseline time`, with times summed
@@ -135,14 +135,14 @@ Source: `workload_mix.csv`. Share of the off arm's decode time.
 | RAG-quote | 232 | 16 | 7.2% | 269 | 4% |
 | synth (AI instructions) | 204 | 53 | 6.8% | 288 | 5% |
 | twins (real, AI) | 100 | 100 | 6.9% | 656 | 35% |
-| Spec-Bench, six categories | 468 | 468 | 12.0% | 244 | 2% |
+| Spec-Bench, six categories | 468 | 468 | 11.9% | 244 | 2% |
 | agent traces | 125 | 125 | 2.0% | 139 | 0% |
 | few-shot | 175 | 71 | 0.8% | 39 | 0% |
 | multi-doc QA | 175 | 85 | 0.1% | 7 | 0% |
 
 Two things to say wherever an overall number is quoted. RAG-quote's 232
 prompts come from 16 documents and QA's 175 from 53, so their intervals
-are wider than the prompt counts suggest. And 10% of answers stop at the
+are wider than the prompt counts suggest. And 11% of answers stop at the
 1,024-token cap (half of WildChat), so those prompts are timed on a
 truncated answer.
 
@@ -194,7 +194,8 @@ and the prompt text (step 3) is where to look for it.
 
 In short: three workloads carry it. Without k 15 as an option, code edits,
 code and agent traces hold 89% of the seconds the learned router saves
-against always DFlash k 7. Ten of the nineteen workloads gain nothing.
+against always DFlash k 7. Twelve of the nineteen workloads gain
+nothing and one loses.
 
 Decode time, learned router (prompt tokens + task). Source:
 `router_request.py`, `workload_breakdown.csv`. "Share of saving" is the
@@ -213,7 +214,7 @@ workload's share of all seconds saved against always k 7.
 | WildChat | 8.7% | 0.0% | 0.7% | 0.0% | 0.0% | 0.8% |
 | summarisation | 8.7% | 0.0% | 0.5% | 0.0% | -0.1% | 0.3% |
 | few-shot | 0.8% | 0.0% | 0.9% | 0.0% | 0.0% | 1.6% |
-| twins, Spec-Bench (8 workloads) | 18.9% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0 to 2.8% |
+| twins, Spec-Bench (8 workloads) | 18.8% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0 to 2.8% |
 
 - The router's choices are what the batch-1 tables predict: n-gram k 11 for
   code edits at 8K and 16K, agent traces at 16K and 32K, code at 32K,
@@ -230,7 +231,7 @@ workload's share of all seconds saved against always k 7.
 ### How DFlash k 15 is timed where its text differs from greedy
 
 DFlash k 15 writes greedy's tokens on 1,324 of 2,729 batch-1 prompts
-(48.5%; 1,173 of the 2,429 used here). On the rest its time is its decode
+(48.5%; 1,076 of the 2,429 used here, 44.3%). On the rest its time is its decode
 seconds per token on its own text, times greedy's token count, as agreed.
 
 A check on whether that flatters k 15 (`k15_scaling_check.csv`): on the
@@ -279,8 +280,8 @@ Not fixed here; plan step 4 owns them. Each was recomputed from
 | `notes/2026-12-02-dtai3-complete.md:26` | WildChat 8K: D 2.28 / N 1.56 | on all 50 prompts 2.15 / 1.47. 2.28 / 1.58 is the 38 prompts where the three arms match greedy |
 | `notes/2026-12-02-dtai3-complete.md:18` | QA 16K: D 1.81 | 1.76 on all 50 prompts, 1.79 on the 36 that match |
 | `notes/2026-12-02-dtai3-complete.md:20` | code 16K: D 1.77 / N 1.52 | 1.79 / 1.59 on all 50; 1.75 / 1.52 on the 44 that match |
-| `notes/2026-12-02-dtai3-complete.md:12` to `:26` | the table is described as "lossless arms only" without saying it also drops prompts | six files have under 95% of prompts matching and are affected: chat 2K (39 of 50), chat 8K (38), QA 16K (36), code 16K (44), AI code edits 16K (42), synth 2K (46 of 58), synth 32K (23 of 30). Synth 2K moves most: DFlash k 7 3.18 on all prompts, 3.54 on matching ones |
-| `notes/2026-12-02-dtai3-complete.md:71` to `:76` | a router keyed on workload, length and request type gives 8.4% | reproduced here as 8.0% [6.2, 9.8] on all prompts; the request type is the builder's label and is an upper bound, which the note does not say |
+| `notes/2026-12-02-dtai3-complete.md:6` and `:16` to `:26` | the table is described as "lossless arms only" without saying it also drops prompts | seven files have under 95% of prompts matching and are affected: chat 2K (39 of 50), chat 8K (38), QA 16K (36), code 16K (44), AI code edits 16K (42), synth 2K (46 of 58), synth 32K (23 of 30). Synth 2K moves most: DFlash k 7 3.18 on all prompts, 3.54 on matching ones |
+| `notes/2026-12-02-dtai3-complete.md:74` | a router keyed on workload, length and request type gives 8.4% | reproduced here as 8.0% [6.2, 9.8] on all prompts; the request type is the builder's label and is an upper bound, which the note does not say |
 | `notes/2026-11-25-router-data-jobs.md:49` | "Our runs are greedy and lossless, so every arm writes the same tokens" | true on 98% of prompts for three arms and 48.5% for DFlash k 15 |
 | `notes/2026-11-25-router-data-jobs.md:38` and `paper/related-work.md:15` | the note describes SpecRouter as choosing among retrieval, a draft model and a tree drafter (NeurIPS 2026); the related-work table lists SpecRouter (2505.07680) under routing within one mechanism class or across model sizes | the two descriptions disagree. Neither was checked against the paper here |
 | `notes/2026-11-30-dtai3-first-look.md:24` | "Smaller than SpecRouter's reported 27 to 30%" | depends on which description of SpecRouter is right; not checked |
