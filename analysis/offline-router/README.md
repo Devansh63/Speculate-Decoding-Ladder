@@ -11,14 +11,14 @@ To reproduce, from the repo root (needs numpy, pandas, scikit-learn):
 ```bash
 python3 analysis/offline-router/load_batch1.py       # 10 s; writes batch1_prompts.csv and cache/steps.json.gz
 python3 analysis/offline-router/router_request.py    # 2 min; sections 1 to 3
-python3 analysis/offline-router/window_sim.py        # section 4
+python3 analysis/offline-router/window_sim.py        # several minutes; section 4
 ```
 
 | Script | Writes |
 |---|---|
 | `load_batch1.py` | `batch1_prompts.csv` (one row per prompt), `cache/steps.json.gz` (per-step acceptance and logprobs; not committed, rebuilt in seconds) |
 | `router_request.py` | `router_results.csv`, `workload_breakdown.csv`, `leave_one_task_out.csv`, `workload_mix.csv`, `k15_scaling_check.csv` |
-| `window_sim.py` | `window_results.csv` |
+| `window_sim.py` | `window_results.csv`, `window_leave_one_task_out.csv` |
 
 ## Conventions
 
@@ -265,7 +265,135 @@ writes greedy's text at the speed measured on a different text. Plan step
 
 ## 4. Window-level simulation
 
-Pending: `window_sim.py`, third push.
+In short: re-choosing the arm every 32 answer tokens has a ceiling 3.6%
+above the per-request ceiling, and a learned policy that sees only prompt
+length, position and the previous window's target log-probabilities saves
+8.9% against always DFlash k 7. That is below the per-request ceiling
+(10.5%) but above every request-level router in section 1, and unlike them
+it survives holding out a task family (7.7%). All of it is simulated.
+
+Source for every number in this section: `window_sim.py`,
+`window_results.csv`, `window_leave_one_task_out.csv`. Prompts: the 2,319
+of section 1's 2,429 where n-gram k 5, k 11 and DFlash k 7 all wrote
+greedy's tokens and the answer has at least three tokens (1,306 source
+documents, 832,434 answer tokens). Baseline: always DFlash k 7 on the same
+prompts. Options: no speculation, n-gram k 5, n-gram k 11, DFlash k 7.
+
+### By window size, no switching cost
+
+Time saved against always DFlash k 7. "Over the request ceiling" is the
+further saving against the best single arm per prompt.
+
+| Policy | 8 tokens | 32 tokens | 128 tokens |
+|---|---|---|---|
+| per-request ceiling (hindsight, one arm per prompt) | 10.5% [8.7, 12.4] | same | same |
+| window ceiling (hindsight) | 17.2% [15.2, 19.1] | 13.8% [11.8, 15.7] | 12.0% [10.1, 14.0] |
+| window ceiling, over the request ceiling | 7.4% [6.9, 7.9] | 3.6% [3.2, 4.0] | 1.7% [1.4, 1.9] |
+| learned: prompt tokens, position, previous window's logprobs | 9.1% [7.1, 11.1] | 8.9% [6.9, 10.9] | 7.9% [6.1, 9.9] |
+| learned: + previous window's n-gram rate | 11.2% [9.3, 13.2] | 9.9% [8.0, 11.9] | 8.3% [6.4, 10.2] |
+| learned: + task | 11.4% [9.5, 13.4] | 10.1% [8.1, 12.1] | 8.8% [6.9, 10.8] |
+
+The learned policy is held out by source document (5 folds). It is
+gradient-boosted trees, one per arm, predicting log(window time / off
+time); features are the log of prompt tokens, the window's start position,
+and the mean chosen-token log-probability and mean top-two gap of the
+previous window (missing for the first window). The "n-gram rate" variant
+adds how fast n-gram k 11 ran in the previous window, which a server could
+compute by running the n-gram lookup alongside whichever arm is active;
+that cost is not charged.
+
+### Switching cost
+
+One switch costs 0, 1 or 2 plain decode steps (the off arm's seconds per
+token on that prompt). "Cost-aware" is the same model, staying on its arm
+unless the predicted saving of moving exceeds the cost. Learned policy with
+the three agreed features:
+
+| Window | Cost 0 | Cost 1 | Cost 1, cost-aware | Cost 2 | Cost 2, cost-aware | Window ceiling at cost 0 / 1 / 2 |
+|---|---|---|---|---|---|---|
+| 8 tokens | 9.1% | 6.5% [4.4, 8.5] | 8.4% [6.4, 10.3] | 3.9% [1.7, 6.0] | 6.4% [4.8, 8.1] | 17.2 / 14.4 / 13.4% |
+| 32 tokens | 8.9% | 8.2% [6.3, 10.3] | 8.6% [6.7, 10.7] | 7.6% [5.7, 9.7] | 8.5% [6.5, 10.5] | 13.8 / 13.1 / 12.7% |
+| 128 tokens | 7.9% | 7.7% [5.9, 9.7] | 7.8% [5.9, 9.7] | 7.5% [5.7, 9.5] | 7.7% [5.9, 9.6] | 12.0 / 11.9 / 11.8% |
+
+How much survives: at 8 tokens the plain policy keeps 71% of its saving at
+one step per switch and 43% at two (it switches 12.5 times per 1,000
+tokens); cost-aware keeps 92% and 71% by cutting switches to 2.8 and 0.4
+per 1,000 tokens. At 32 tokens it keeps 93% and 86% plain, 97% and 96%
+cost-aware. At 128 tokens switching cost hardly matters (under one switch
+per 1,000 tokens). So 32 tokens is the window to report: almost all of the
+8-token policy's saving, and robust to the cost.
+
+### Held-out task family
+
+Trained on every other task family, 32-token windows, no task label:
+
+| Policy | Cost 0 | Cost 2, cost-aware |
+|---|---|---|
+| learned: prompt tokens, position, previous window's logprobs | 7.7% [5.8, 9.7] | 6.9% [5.0, 8.8] |
+| learned: + previous window's n-gram rate | 8.9% [7.0, 10.9] | 8.2% [6.3, 10.1] |
+
+Against 8.9% and 9.9% when held out by document only. The request-level
+router with length alone fell to 0.1% under the same test (section 2). The
+previous window's signals do the work the task label did.
+
+### With DFlash k 15 as an option
+
+Only 1,037 prompts (703 documents) have all four speculative arms writing
+greedy's text, and they are a selected sample: the per-request ceiling
+there is 31% against always k 15, more than three times the full set's
+8.8%, because
+k 15 stays on greedy's text mostly in short or copy-heavy answers. On that
+sample the window ceiling adds 11.0% (8 tokens), 5.2% (32) and 2.1% (128)
+over the per-request ceiling, and the learned three-feature policy is 6.5
+to 10.1% slower than the per-request ceiling. These should not be quoted
+as overall numbers.
+
+### How DFlash's acceptance is handled when a switch moves its step boundaries
+
+A recorded DFlash step starts where DFlash's own previous step ended. The
+simulation spreads each recorded step's time evenly over the tokens it
+produced and sums over a window, so a window that starts in the middle of
+a recorded step is charged that step's per-token rate for the tokens it
+covers. That assumes a DFlash block started at the window boundary would
+accept at the rate of the recorded block that straddles it. Two things are
+therefore not modelled:
+
+1. The first DFlash block after a switch starts at a different position
+   from any recorded block. At worst it accepts nothing where the recorded
+   one accepted its share: one extra DFlash step, about 1.25 plain steps
+   (the batch-1 step cost).
+2. DFlash keeps its own cache of the context. After steps run by another
+   arm it has to catch up before it can draft. That cost was never
+   measured in dtai3.
+
+Both are per-switch costs, so the switching-cost rows bound them: item 1
+alone is inside the 1-to-2-step rows, and the two together are inside them
+only if the catch-up is under about one plain step. If catch-up costs more
+than that, the 8-token results fall further and the 32- and 128-token
+results barely move, because they switch 1 to 3 times per 1,000 tokens.
+After a switch every later DFlash boundary is also shifted; the simulation
+assumes acceptance per token does not depend on where blocks start, which
+is the same assumption and is not testable without re-running the drafter.
+
+Laying the recorded steps from answer position 0 instead of 1 changes no
+number in the 8-token table by more than 0.2 points.
+
+### What an exact n-gram replay would change
+
+The workload files are not in the repository, so n-gram's acceptance here
+is the recorded per-step acceptance of the n-gram runs, treated like
+DFlash's. With the prompt token ids, n-gram's proposal at every answer
+position can be recomputed exactly (it depends only on the tokens so far).
+That would:
+
+- make the n-gram side exact for any switching path, removing the boundary
+  assumption for n-gram (it remains for DFlash);
+- give the true "current n-gram match length" at each position as a
+  feature, in place of the previous window's n-gram rate;
+- allow n-gram settings that were not run (other k, other match lengths).
+
+It would not change the ceilings much: they depend on per-window totals,
+and n-gram's recorded totals are measurements of the same text.
 
 ## 5. Further errors found in the existing notes
 
