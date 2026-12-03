@@ -1,0 +1,4 @@
+arm,prompts_diverging_after_token_32,tokens_per_step_before_divergence,tokens_per_step_whole_answer_same_prompts,ratio_whole_to_before,tokens_per_step_prompts_matching_greedy
+df15,1004,2.718,2.763,1.017,3.311
+df7,53,2.172,2.229,1.026,2.534
+ng11,55,1.436,1.407,0.98,1.53
