@@ -70,6 +70,68 @@ directory overwrites the first.
 
 ---
 
+## 4 Dec 2026: router groundwork built; nothing run on a GPU
+
+- Three pieces, all new files, evaluated in
+  `notes/2026-12-04-router-groundwork.md`. The dtai4 jobs queued on 3 Dec
+  (3717776 to 3717799) read none of them and no file they read was changed.
+- **dtai5, the DFlash resume test** (commit `772abc4`): harness
+  `code/run_benchmark.v5e.py` (v5d plus `--resume-answers`, `--resume-n`),
+  `dtai5_job.sh`, `submit_dtai5.sh`, `push_dtai5.sh`, `dtai5_check.py`,
+  `test_dtai5.sh`. Not submitted. To queue:
+  `bash submit_dtai5.sh` then `bash submit_dtai5.sh GO=1` (3 jobs).
+- **Frozen window router v1** (commit `092c872`):
+  `analysis/offline-router/router_v1/`. Trained and scored with
+  `python3 analysis/offline-router/router_v1/train_router.py`. Simulated
+  saving against always DFlash k 7: 8.9% held out by source document, 7.7%
+  held out by task family, 4.0% and -1.0% without the previous window's two
+  features (`report_card.csv`).
+- **n-gram replay** (commit `0a57e1f`): `code/ngram_replay.py`,
+  `code/test_ngram_replay.py`. Not run on real prompts: they exist only on
+  DeltaAI. To run: `$LADDER_VENV/bin/python3 code/ngram_replay.py` from the
+  repo root.
+- Offline tests run on a laptop: `bash code/test_dtai5.sh` (41 pass),
+  `python3 analysis/offline-router/router_v1/test_router.py` (20 pass),
+  `python3 code/test_ngram_replay.py` (24 pass); `test_dtai4.sh` (55) and
+  `test_dtai3.sh` (47, 3 skipped) still pass.
+- Estimate that was wrong: the resume test was budgeted at 0.3 GPU-hours.
+  The planner, from the stored dtai3 answers, gives 24 minutes of GPU time,
+  about 0.4 GPU-hours, after putting every prefix length in one process per
+  arm (9 model loads instead of 27).
+- Decision: the resume test sends all prefix lengths with one 256-token cap
+  and prefix caching off. Reason: load and warm-up cost more than the
+  generation, the comparison needs only the first 8 steps and the next 64
+  tokens, and with caching on a prompt at N = 128 would reuse the prefill of
+  the same prompt at N = 32.
+- Read from the vLLM v0.33.0 source, not assumed: the n-gram proposer fills
+  draft slots it cannot fill from a match with the last sampled token, and
+  fills every slot that way when nothing matches. Those slots are verified
+  like any draft, so n-gram can be "accepted" with no match where the answer
+  repeats a token.
+
+## 3 Dec 2026: plan to 8 Dec, dtai4 job scripts, offline router analysis
+
+- No entry was written on the day; this one records it.
+- `notes/2026-12-03-plan-to-dec8.md`: the plan and its evaluation. Step 1
+  became six pieces (chat QA 2K and the raw 18 Nov repeat cell, under three
+  compile caches) and step 7 one run per file.
+- `code/dtai4_job.sh`, `submit_dtai4.sh`, `push_dtai4.sh`, `dtai4_check.py`,
+  `test_dtai4.sh` (commit `1f9be57`); commands in
+  `notes/2026-12-03-dtai4-jobs.md`. Queued the same day as jobs 3717776 to
+  3717799 (steps 1 and 2).
+- `analysis/offline-router/` (commits `6d73da9`, `15ca4b7`, `23070c3`):
+  `python3 analysis/offline-router/load_batch1.py`, `router_request.py`,
+  `window_sim.py`. Results in its `README.md`.
+- Dead end, small: commit `6d73da9` went out with eight uncorrected figures
+  in the README because a correction script failed and the push ran anyway;
+  `15ca4b7` fixed them 10 minutes later. Cause: commands chained so that a
+  failed step did not stop the push.
+- Estimates that were wrong: step 1 was planned at 0.1 GPU-hours and came to
+  about 0.5 once it became six pieces; step 7 was planned at 4 GPU-hours and
+  is about 2 as one run per file.
+
+---
+
 ## 2 Dec 2026 (night): earlier jobs set against dtai3
 
 - Every earlier result set (`results/a40`, `a40_c10`, `a100`, `gh200`) compared
