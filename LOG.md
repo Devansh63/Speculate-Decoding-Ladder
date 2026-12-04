@@ -70,6 +70,31 @@ directory overwrites the first.
 
 ---
 
+## 4 Dec 2026 (night): combined drafter and its launcher written; not run on a GPU
+
+After the source check (`notes/2026-12-04-combined-drafter-source-check.md`),
+three new files. Nothing existing was changed and nothing was submitted.
+
+- `code/combined_drafter.py`: a DFlash drafter with the GPU n-gram drafter
+  inside it. DFlash is called every step, with zero draft tokens when n-gram
+  drafts, so it stays in step. Modes: `passthrough`, `dflash`, `ngram`,
+  `router` (the threshold rule of `router_live_v2`).
+- `code/run_combined.py`: starts the harness with that drafter. Puts the
+  engine in-process, replaces the function that builds the drafter, keeps the
+  token history on the GPU. Refuses an outdir without "combined" in its name,
+  and exits 1 if no combined drafter was built.
+- `code/test_combined_drafter.py`: 58 checks against stubs, all pass
+  (`python3 code/test_combined_drafter.py`).
+
+Untested, needs a GPU: everything that touches vLLM, and all timing. Known
+gap that needs no GPU: the rule's `ng_prev` is measured here at the steps the
+engine takes, not along n-gram's own chain as in training, so the threshold
+(2.5, scenario `sync 0`) has not been checked against this way of measuring.
+
+- Dead end: the first plan was to detect a reused request slot from its token
+  count. The request state's `add_request` is ordinary Python, so the drafter
+  wraps it and is told directly.
+
 ## 4 Dec 2026 (evening): n-gram replay run on DeltaAI; live router retrained
 
 `code/ngram_replay.py` ran on the DeltaAI login node from Sahil's clone
