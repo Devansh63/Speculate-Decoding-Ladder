@@ -1,0 +1,81 @@
+window_tokens,scenario,sync_fraction,back_to_dflash_cost_steps,held_out_by,policy,saved_vs_always_df7_pct,lo,hi,ngram_token_share_pct,switches_per_1000_tokens
+32,sync 0,0.0,0.0,none (hindsight),always ng7,-39.55,-43.72,-35.47,100.0,0.0
+32,sync 0,0.0,0.0,none (hindsight),per-request ceiling,6.24,4.61,7.95,,
+32,sync 0,0.0,0.0,none (hindsight),window ceiling,8.81,7.12,10.51,,
+32,sync 0,0.0,0.0,source document,live router,5.68,4.03,7.41,22.1,2.46
+32,sync 0,0.0,0.0,source document,n-gram signal only,5.49,3.81,7.18,21.9,2.4
+32,sync 0,0.0,0.0,source document,+ target log-probabilities,5.71,4.03,7.43,21.8,2.45
+32,sync 0,0.0,0.0,source document,threshold rule,3.38,1.8,5.0,19.2,2.27
+32,sync 0,0.0,0.0,task family,live router,4.86,3.23,6.52,22.1,2.59
+32,sync 0,0.0,0.0,task family,n-gram signal only,4.27,2.71,5.94,22.0,2.55
+32,sync 0,0.0,0.0,task family,+ target log-probabilities,4.88,3.27,6.54,21.7,2.57
+32,sync 0,0.0,0.0,task family,threshold rule,3.31,1.75,4.91,18.5,2.23
+32,sync 0.5,0.5,0.0,none (hindsight),always ng7,-55.52,-60.16,-50.99,100.0,0.0
+32,sync 0.5,0.5,0.0,none (hindsight),per-request ceiling,4.79,3.28,6.36,,
+32,sync 0.5,0.5,0.0,none (hindsight),window ceiling,7.23,5.64,8.85,,
+32,sync 0.5,0.5,0.0,source document,live router,4.25,2.75,5.82,16.9,2.03
+32,sync 0.5,0.5,0.0,source document,n-gram signal only,3.94,2.41,5.54,17.1,2.02
+32,sync 0.5,0.5,0.0,source document,+ target log-probabilities,4.28,2.73,5.86,16.6,1.96
+32,sync 0.5,0.5,0.0,source document,threshold rule,2.3,0.82,3.83,17.2,2.01
+32,sync 0.5,0.5,0.0,task family,live router,3.14,1.69,4.63,16.2,2.5
+32,sync 0.5,0.5,0.0,task family,n-gram signal only,2.15,0.81,3.57,15.6,2.23
+32,sync 0.5,0.5,0.0,task family,+ target log-probabilities,3.02,1.54,4.57,16.5,2.44
+32,sync 0.5,0.5,0.0,task family,threshold rule,2.27,0.79,3.8,17.0,2.05
+32,sync 1,1.0,0.0,none (hindsight),always ng7,-71.49,-76.61,-66.49,100.0,0.0
+32,sync 1,1.0,0.0,none (hindsight),per-request ceiling,3.75,2.36,5.21,,
+32,sync 1,1.0,0.0,none (hindsight),window ceiling,6.07,4.57,7.59,,
+32,sync 1,1.0,0.0,source document,live router,3.23,1.83,4.69,14.1,1.74
+32,sync 1,1.0,0.0,source document,n-gram signal only,2.94,1.53,4.4,14.4,1.79
+32,sync 1,1.0,0.0,source document,+ target log-probabilities,3.21,1.84,4.66,13.9,1.75
+32,sync 1,1.0,0.0,source document,threshold rule,1.29,-0.09,2.69,16.0,2.06
+32,sync 1,1.0,0.0,task family,live router,1.75,0.5,3.03,12.5,2.48
+32,sync 1,1.0,0.0,task family,n-gram signal only,0.6,-0.51,1.8,11.4,1.83
+32,sync 1,1.0,0.0,task family,+ target log-probabilities,1.84,0.57,3.13,12.5,2.44
+32,sync 1,1.0,0.0,task family,threshold rule,1.21,-0.17,2.59,15.7,2.2
+32,lazy 1,0.0,1.0,none (hindsight),always ng7,-39.55,-43.72,-35.47,100.0,0.0
+32,lazy 1,0.0,1.0,none (hindsight),per-request ceiling,6.24,4.61,7.95,,
+32,lazy 1,0.0,1.0,none (hindsight),window ceiling,8.48,6.8,10.2,,
+32,lazy 1,0.0,1.0,source document,live router,5.47,3.8,7.2,24.0,1.96
+32,lazy 1,0.0,1.0,source document,n-gram signal only,5.27,3.58,7.0,23.9,1.94
+32,lazy 1,0.0,1.0,source document,+ target log-probabilities,5.49,3.78,7.21,23.7,1.98
+32,lazy 1,0.0,1.0,source document,threshold rule,3.13,1.57,4.74,18.9,2.21
+32,lazy 1,0.0,1.0,task family,live router,4.65,3.0,6.35,23.7,2.08
+32,lazy 1,0.0,1.0,task family,n-gram signal only,4.12,2.51,5.82,23.6,2.07
+32,lazy 1,0.0,1.0,task family,+ target log-probabilities,4.71,3.08,6.41,23.2,2.09
+32,lazy 1,0.0,1.0,task family,threshold rule,3.12,1.57,4.72,18.5,2.23
+32,lazy 2,0.0,2.0,none (hindsight),always ng7,-39.55,-43.72,-35.47,100.0,0.0
+32,lazy 2,0.0,2.0,none (hindsight),per-request ceiling,6.24,4.61,7.95,,
+32,lazy 2,0.0,2.0,none (hindsight),window ceiling,8.25,6.57,9.97,,
+32,lazy 2,0.0,2.0,source document,live router,5.25,3.58,7.01,26.2,1.59
+32,lazy 2,0.0,2.0,source document,n-gram signal only,4.98,3.27,6.73,25.8,1.58
+32,lazy 2,0.0,2.0,source document,+ target log-probabilities,5.27,3.56,6.99,25.7,1.6
+32,lazy 2,0.0,2.0,source document,threshold rule,2.91,1.34,4.52,18.5,2.16
+32,lazy 2,0.0,2.0,task family,live router,4.47,2.82,6.24,25.3,1.71
+32,lazy 2,0.0,2.0,task family,n-gram signal only,3.93,2.31,5.65,25.1,1.67
+32,lazy 2,0.0,2.0,task family,+ target log-probabilities,4.53,2.87,6.27,25.1,1.68
+32,lazy 2,0.0,2.0,task family,threshold rule,2.82,1.25,4.43,17.7,2.13
+8,sync 0,0.0,0.0,none (hindsight),always ng7,-39.55,-43.72,-35.47,100.0,0.0
+8,sync 0,0.0,0.0,none (hindsight),per-request ceiling,6.24,4.61,7.95,,
+8,sync 0,0.0,0.0,none (hindsight),window ceiling,11.72,10.0,13.42,,
+8,sync 0,0.0,0.0,source document,live router,6.36,4.72,8.09,22.5,11.94
+8,sync 0,0.0,0.0,source document,threshold rule,3.16,1.64,4.74,22.9,14.86
+8,sync 0.5,0.5,0.0,none (hindsight),always ng7,-55.52,-60.16,-50.99,100.0,0.0
+8,sync 0.5,0.5,0.0,none (hindsight),per-request ceiling,4.79,3.28,6.36,,
+8,sync 0.5,0.5,0.0,none (hindsight),window ceiling,9.89,8.27,11.53,,
+8,sync 0.5,0.5,0.0,source document,live router,5.05,3.49,6.66,18.4,9.49
+8,sync 0.5,0.5,0.0,source document,threshold rule,2.3,1.01,3.64,17.6,13.57
+8,sync 1,1.0,0.0,none (hindsight),always ng7,-71.49,-76.61,-66.49,100.0,0.0
+8,sync 1,1.0,0.0,none (hindsight),per-request ceiling,3.75,2.36,5.21,,
+8,sync 1,1.0,0.0,none (hindsight),window ceiling,8.59,7.03,10.15,,
+8,sync 1,1.0,0.0,source document,live router,4.01,2.53,5.51,15.8,8.35
+8,sync 1,1.0,0.0,source document,threshold rule,1.28,0.03,2.58,17.5,13.46
+8,lazy 1,0.0,1.0,none (hindsight),always ng7,-39.55,-43.72,-35.47,100.0,0.0
+8,lazy 1,0.0,1.0,none (hindsight),per-request ceiling,6.24,4.61,7.95,,
+8,lazy 1,0.0,1.0,none (hindsight),window ceiling,10.11,8.4,11.84,,
+8,lazy 1,0.0,1.0,source document,live router,5.09,3.34,6.9,29.9,6.81
+8,lazy 1,0.0,1.0,source document,threshold rule,1.69,0.14,3.26,22.9,14.86
+8,lazy 2,0.0,2.0,none (hindsight),always ng7,-39.55,-43.72,-35.47,100.0,0.0
+8,lazy 2,0.0,2.0,none (hindsight),per-request ceiling,6.24,4.61,7.95,,
+8,lazy 2,0.0,2.0,none (hindsight),window ceiling,9.31,7.6,11.03,,
+8,lazy 2,0.0,2.0,source document,live router,3.01,1.18,4.89,36.9,3.89
+8,lazy 2,0.0,2.0,source document,threshold rule,0.18,-1.38,1.76,22.7,14.67

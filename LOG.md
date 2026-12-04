@@ -70,6 +70,23 @@ directory overwrites the first.
 
 ---
 
+## 4 Dec 2026 (later): a router trained for a combined drafter
+
+Read vLLM v0.33.0's model runner: it holds one drafter and one draft length,
+and DFlash has a path that takes in hidden states without drafting. So a
+drafter of our own (DFlash with n-gram inside) could change draft source
+inside a request. `router_v1` does not fit that drafter (four arms, needs the
+target's log-probabilities), so a second router was trained for it:
+`analysis/offline-router/router_live_v1/` (two arms at k 7, features the
+drafter has for free). Simulated saving against always DFlash k 7 on held-out
+documents: 3.2% to 5.7%, depending on the unmeasured cost of keeping DFlash
+warm (`train_live_router.py`, `report_card.csv`). The drafter itself is not
+written. Nothing ran on a GPU.
+
+- Dead end: one test expected a window-ceiling value worked out wrongly by
+  hand (1.5, the true cheapest path is 2.0); the code was right, the test was
+  corrected.
+
 ## 4 Dec 2026: router groundwork built; nothing run on a GPU
 
 - Three pieces, all new files, evaluated in
