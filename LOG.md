@@ -70,6 +70,25 @@ directory overwrites the first.
 
 ---
 
+## 4 Dec 2026 (late night): job scripts for the combined drafter's first GPU test (dtai6); not submitted
+
+Four new files, tested offline only (`bash code/test_dtai6.sh`, 37 checks,
+stub engine). Nothing was submitted.
+
+- `code/dtai6_job.sh`: one workload, batch 1, dtai3's timing-cell settings,
+  six arms each in its own process and all with the engine in-process: off,
+  stock n-gram k 7, and the launcher in modes passthrough, dflash, ngram and
+  router (threshold 2.75). Results go to `gh200d6_*`; a rerun skips arms that
+  finished.
+- `code/submit_dtai6.sh`: two pieces, code edits 8K and QA 2K, 30 prompts,
+  30 minutes each. Plan only without `GO=1`.
+- `code/dtai6_check.py`: reads a piece. Output of every arm against off,
+  the drafter's counts against its mode, the sync fraction (with the retrain
+  command), the scan cost, and the router's saving.
+
+The stub engine does not build a drafter, so these tests show the plumbing
+only. Whether the combined drafter runs at all is what the job is for.
+
 ## 4 Dec 2026 (night, later): the rule checked against the drafter's own measure
 
 `analysis/offline-router/router_live_v2/live_measure_check.py` recomputes the
