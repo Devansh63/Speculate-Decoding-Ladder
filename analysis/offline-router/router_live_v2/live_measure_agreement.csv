@@ -1,0 +1,3 @@
+drafter_measure,windows,windows_without_a_scored_draft,mean_training,mean_drafter,correlation,same_side_of_2.5_pct,same_side_of_2.75_pct,same_side_of_3.25_pct
+after an n-gram window,24738,0,1.385,1.404,0.998,99.3,99.2,99.3
+after a DFlash window,24738,0,1.385,1.601,0.945,93.5,93.8,94.3

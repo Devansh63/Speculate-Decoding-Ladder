@@ -1,0 +1,25 @@
+scenario,measure,threshold,threshold_values,lag_steps,saved_vs_always_df7_pct,lo,hi,ngram_token_share_pct,best_threshold_all_data
+sync 0,training,frozen,2.5,0,4.34,2.67,6.09,19.0,2.5
+sync 0,training,held-out,1.75/2.25/2.5,0,4.23,2.53,5.96,19.9,2.5
+sync 0,training,frozen,2.5,2,4.35,2.69,6.08,19.0,2.25
+sync 0,training,held-out,1.75/2.25/2.5,2,4.26,2.57,6.0,20.1,2.25
+sync 0,drafter,frozen,2.5,0,3.96,2.23,5.72,22.8,2.75
+sync 0,drafter,held-out,2.75/3.25,0,3.97,2.26,5.68,20.4,2.75
+sync 0,drafter,frozen,2.5,2,4.14,2.41,5.9,22.8,2.75
+sync 0,drafter,held-out,2.75/3.25,2,4.18,2.48,5.9,21.3,2.75
+sync 0.5,training,frozen,2.75,0,3.34,1.71,5.0,18.2,2.75
+sync 0.5,training,held-out,2.5/2.75/3.25,0,3.25,1.66,4.89,18.0,2.75
+sync 0.5,training,frozen,2.75,2,3.37,1.76,5.03,18.2,2.75
+sync 0.5,training,held-out,2.5/2.75/3.25,2,3.29,1.7,4.91,18.0,2.75
+sync 0.5,drafter,frozen,2.75,0,2.71,1.03,4.4,21.7,3.75
+sync 0.5,drafter,held-out,3.25/3.75/4,0,2.82,1.26,4.42,17.7,3.75
+sync 0.5,drafter,frozen,2.75,2,2.93,1.28,4.63,21.7,3.75
+sync 0.5,drafter,held-out,3.25/3.75,2,3.06,1.49,4.67,17.9,3.75
+sync 1,training,frozen,3.25,0,2.47,0.97,4.03,16.7,3.25
+sync 1,training,held-out,3.25,0,2.47,0.97,4.03,16.7,3.25
+sync 1,training,frozen,3.25,2,2.54,1.05,4.1,16.7,3.25
+sync 1,training,held-out,3.25,2,2.54,1.05,4.1,16.7,3.25
+sync 1,drafter,frozen,3.25,0,1.73,0.14,3.32,19.7,4.0
+sync 1,drafter,held-out,4,0,2.0,0.49,3.51,16.9,4.0
+sync 1,drafter,frozen,3.25,2,1.97,0.37,3.57,19.7,4.0
+sync 1,drafter,held-out,4/4.25,2,2.13,0.63,3.62,16.5,4.0

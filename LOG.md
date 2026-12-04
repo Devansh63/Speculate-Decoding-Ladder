@@ -70,6 +70,18 @@ directory overwrites the first.
 
 ---
 
+## 4 Dec 2026 (night, later): the rule checked against the drafter's own measure
+
+`analysis/offline-router/router_live_v2/live_measure_check.py` recomputes the
+threshold rule's saving with `ng_prev` as `code/combined_drafter.py` measures
+it (n-gram drafts scored at the steps the engine takes). Result in
+`LIVE_MEASURE_CHECK.md` next to it: at sync 0 the rule saves 4.0% [2.3, 5.7]
+against 4.2% [2.5, 6.0] with the measure it was tuned on. The drafter's
+measure reads higher after a DFlash window, so run the launcher with
+`--combined-tau 2.75` for sync 0 (model.json has 2.5). Two steps of lag cost
+nothing measurable. The script's training-measure rows equal the report
+card's threshold-rule rows, which checks it against the trainer.
+
 ## 4 Dec 2026 (night): combined drafter and its launcher written; not run on a GPU
 
 After the source check (`notes/2026-12-04-combined-drafter-source-check.md`),
