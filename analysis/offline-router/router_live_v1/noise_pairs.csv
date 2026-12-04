@@ -1,0 +1,5 @@
+quantity,prompts,ratio_of_totals,median,spread_pct,p5,p95
+ng11: a-cell / t-cell decode seconds,2319,0.9982,0.9997,0.24,0.992,1.006
+df7: a-cell / t-cell decode seconds,2319,1.0008,1.0003,0.3,0.993,1.011
+(df7 / ng11) in a cells over the same in t cells,2319,,1.0006,0.41,0.99,1.016
+"prompts whose faster arm (df7 or ng11, whole request) differs between a and t cells",2319,,,0.17,,

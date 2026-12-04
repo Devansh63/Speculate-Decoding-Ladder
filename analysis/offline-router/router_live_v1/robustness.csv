@@ -1,0 +1,73 @@
+scenario,policy,chosen_on,scored_on,saved_vs_always_df7_pct,lo,hi
+sync 0,live router,a,a,5.68,4.03,7.41
+sync 0,threshold rule,a,a,3.38,1.8,5.0
+sync 0,per-request ceiling (hindsight),a,a,6.24,4.61,7.95
+sync 0,window ceiling (hindsight),a,a,8.81,7.12,10.51
+sync 0,live router,a,t,5.61,3.92,7.32
+sync 0,threshold rule,a,t,3.3,1.67,4.95
+sync 0,per-request ceiling (hindsight),a,t,6.16,4.5,7.86
+sync 0,window ceiling (hindsight),a,t,8.71,7.02,10.43
+sync 0,live router,t,a,5.68,4.01,7.4
+sync 0,threshold rule,t,a,3.38,1.8,5.0
+sync 0,per-request ceiling (hindsight),t,a,6.24,4.61,7.94
+sync 0,window ceiling (hindsight),t,a,8.8,7.11,10.51
+sync 0,live router,t,t,5.61,3.91,7.34
+sync 0,threshold rule,t,t,3.3,1.67,4.95
+sync 0,per-request ceiling (hindsight),t,t,6.17,4.5,7.86
+sync 0,window ceiling (hindsight),t,t,8.72,7.02,10.44
+sync 0.5,live router,a,a,4.25,2.75,5.82
+sync 0.5,threshold rule,a,a,2.3,0.82,3.83
+sync 0.5,per-request ceiling (hindsight),a,a,4.79,3.28,6.36
+sync 0.5,window ceiling (hindsight),a,a,7.23,5.64,8.85
+sync 0.5,live router,a,t,4.17,2.61,5.75
+sync 0.5,threshold rule,a,t,2.21,0.72,3.73
+sync 0.5,per-request ceiling (hindsight),a,t,4.72,3.17,6.3
+sync 0.5,window ceiling (hindsight),a,t,7.15,5.53,8.79
+sync 0.5,live router,t,a,4.21,2.69,5.79
+sync 0.5,threshold rule,t,a,2.3,0.82,3.83
+sync 0.5,per-request ceiling (hindsight),t,a,4.79,3.28,6.36
+sync 0.5,window ceiling (hindsight),t,a,7.23,5.64,8.85
+sync 0.5,live router,t,t,4.13,2.59,5.72
+sync 0.5,threshold rule,t,t,2.21,0.72,3.73
+sync 0.5,per-request ceiling (hindsight),t,t,4.72,3.17,6.3
+sync 0.5,window ceiling (hindsight),t,t,7.15,5.53,8.79
+sync 1,live router,a,a,3.23,1.83,4.69
+sync 1,threshold rule,a,a,1.29,-0.09,2.69
+sync 1,per-request ceiling (hindsight),a,a,3.75,2.36,5.21
+sync 1,window ceiling (hindsight),a,a,6.07,4.57,7.59
+sync 1,live router,a,t,3.14,1.74,4.59
+sync 1,threshold rule,a,t,1.2,-0.2,2.59
+sync 1,per-request ceiling (hindsight),a,t,3.66,2.26,5.12
+sync 1,window ceiling (hindsight),a,t,5.98,4.45,7.54
+sync 1,live router,t,a,3.22,1.83,4.67
+sync 1,threshold rule,t,a,1.29,-0.09,2.69
+sync 1,per-request ceiling (hindsight),t,a,3.75,2.36,5.21
+sync 1,window ceiling (hindsight),t,a,6.07,4.57,7.59
+sync 1,live router,t,t,3.13,1.75,4.56
+sync 1,threshold rule,t,t,1.2,-0.2,2.59
+sync 1,per-request ceiling (hindsight),t,t,3.66,2.26,5.12
+sync 1,window ceiling (hindsight),t,t,5.98,4.45,7.54
+lazy 1,live router,a,a,5.47,3.8,7.2
+lazy 1,threshold rule,a,a,3.13,1.57,4.74
+lazy 1,per-request ceiling (hindsight),a,a,6.24,4.61,7.95
+lazy 1,live router,a,t,5.39,3.66,7.13
+lazy 1,threshold rule,a,t,3.05,1.44,4.67
+lazy 1,per-request ceiling (hindsight),a,t,6.16,4.5,7.86
+lazy 1,live router,t,a,5.48,3.79,7.22
+lazy 1,threshold rule,t,a,3.13,1.57,4.74
+lazy 1,per-request ceiling (hindsight),t,a,6.24,4.61,7.94
+lazy 1,live router,t,t,5.41,3.68,7.14
+lazy 1,threshold rule,t,t,3.05,1.44,4.67
+lazy 1,per-request ceiling (hindsight),t,t,6.17,4.5,7.86
+lazy 2,live router,a,a,5.25,3.58,7.01
+lazy 2,threshold rule,a,a,2.91,1.34,4.52
+lazy 2,per-request ceiling (hindsight),a,a,6.24,4.61,7.95
+lazy 2,live router,a,t,5.17,3.47,6.92
+lazy 2,threshold rule,a,t,2.83,1.23,4.43
+lazy 2,per-request ceiling (hindsight),a,t,6.16,4.5,7.86
+lazy 2,live router,t,a,5.22,3.52,6.96
+lazy 2,threshold rule,t,a,2.91,1.34,4.52
+lazy 2,per-request ceiling (hindsight),t,a,6.24,4.61,7.94
+lazy 2,live router,t,t,5.14,3.42,6.88
+lazy 2,threshold rule,t,t,2.83,1.23,4.43
+lazy 2,per-request ceiling (hindsight),t,t,6.17,4.5,7.86

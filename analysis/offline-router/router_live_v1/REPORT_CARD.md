@@ -97,3 +97,29 @@ python3 analysis/offline-router/router_live_v1/train_live_router.py --lazy-cost 
 - **The two measured inputs it needs:** the cost of a DFlash step that only
   takes in hidden states (sync), and the catch-up cost after n-gram steps
   (lazy). The dtai5 resume test bounds the second.
+
+## Robustness to timing noise (`robustness.py`)
+
+dtai3 timed every speculative arm twice per prompt, in separate jobs (timing
+cells and acceptance cells). Used as a repeat (`noise_pairs.csv`,
+`robustness.csv`):
+
+- **The two timings agree to a fraction of a percent.** Per prompt, the
+  spread of the ratio between them is 0.24% for n-gram k 11 and 0.30% for
+  DFlash k 7; the totals differ by 0.2% and 0.1%. The faster of the two arms
+  over a whole request changes for 0.17% of prompts.
+- **The savings do not depend on which timing is used.** Choosing policies on
+  one timing and scoring on the other moves every figure by 0.1 points or
+  less: the live router at sync f = 0 gives 5.68%, 5.61%, 5.68%, 5.61% over
+  the four combinations.
+- **The hindsight ceilings are not inflated by noise.** Picked on one timing
+  and paid on the other, the window ceiling is 8.71% against 8.81%.
+- **Step cost barely depends on position.** No run recorded per-step time, so
+  this is indirect: across prompts, seconds per step rise with context length
+  with a slope of 0.03 to 0.05 in logs, which over a median answer (context
+  grows 6.2%) is 0.2 to 0.3%, and the ratio of a DFlash step to a plain step
+  changes by 0.07%.
+
+What this does not cover: both timings come from the same GPU type, engine
+build and week. And it says nothing about the cost of keeping DFlash warm or
+about n-gram at k 7, which are engine behaviours, not noise.
