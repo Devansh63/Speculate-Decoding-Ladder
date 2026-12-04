@@ -70,6 +70,23 @@ directory overwrites the first.
 
 ---
 
+## 4 Dec 2026 (evening): n-gram replay run on DeltaAI; live router retrained
+
+`code/ngram_replay.py` ran on the DeltaAI login node from Sahil's clone
+(`/work/nvme/bikd/ssashi/Speculative_Ladder/repo`, with `LADDER_ROUTER`
+pointed at the workload files under dagraw2's `data/router`), 133 s. All 2,729
+prompts rebuilt to their recorded token counts and every prompt's recorded
+n-gram steps reproduced (`results/gh200r_replay/replay_validation.csv`). The
+live router was retrained with exact n-gram k 7
+(`analysis/offline-router/router_live_v2/`): 4.0% to 6.6% on held-out
+documents, against 3.2% to 5.7% from the estimate.
+
+- dagraw2's `repo` directory on DeltaAI is owner-only; his `data`, `results`
+  and `logs` are group-readable. A teammate works from their own clone.
+- DeltaAI logs in with the NCSA username (`ssashi`, not the NetID) and NCSA
+  password plus Duo; with keys in the agent, add
+  `-o PubkeyAuthentication=no` or the server disconnects first.
+
 ## 4 Dec 2026 (later): a router trained for a combined drafter
 
 Read vLLM v0.33.0's model runner: it holds one drafter and one draft length,
