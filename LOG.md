@@ -70,6 +70,34 @@ directory overwrites the first.
 
 ---
 
+## 5 Dec 2026: per-step drafter designs simulated; Sahil's 4 Dec work checked
+
+**Checked** (no files of Sahil's changed). The replay reproduces every recorded
+n-gram k 5 and k 11 step on all 2,729 prompts while the run wrote greedy's
+tokens (an independent walk over the acceptance cells: 0 disagreements).
+`router_live_v2` retrained from scratch gives a `report_card.csv` identical to
+the committed one. Offline tests all pass: replay 24, combined drafter all,
+dtai5 41, dtai6 37 (these two need torch), router_v1 20, router_live_v1 16
+(these need scikit-learn 1.8.0, as pinned). The vLLM v0.33.0 lines cited in
+`notes/2026-12-04-combined-drafter-source-check.md` say what the note says.
+Two small corrections to `notes/2026-12-04-router-status-for-devansh.md`: the
+two timing measurements of an arm differ by 0.2% per prompt at the median and
+0.5% on average (not 0.24% and 0.30%); and k 11 steps cost about 1% more than
+k 5 steps, so pricing k 7 at k 11's step time slightly overcharges n-gram.
+
+**New: `analysis/drafter-designs/`.** `step_sim.py` prices drafters that choose
+per step, per row, on the GPU. A one-parameter rule (n-gram when the previous
+step's n-gram draft had at least one token confirmed) saves 7.2% (5.6 to 8.9)
+against always DFlash k 7 with DFlash's drafting pass still running, against
+6.6% for `router_live_v2`'s trained router with the pass skipped. Since it needs
+no CPU read-back and works row by row, it is not limited to batch 1. With the
+pass skipped when the CPU sees the choice two steps late: 7.7%. Upper bounds:
+14.7% per step with the pass running, 13.3% verifying both drafts each step.
+Table, per-workload numbers and limits in the folder's README.
+
+**Next.** Add the per-step rule as a mode of the combined drafter and run it in
+dtai6 beside the window rule.
+
 ## 4 Dec 2026 (late night): job scripts for the combined drafter's first GPU test (dtai6); not submitted
 
 Four new files, tested offline only (`bash code/test_dtai6.sh`, 37 checks,
