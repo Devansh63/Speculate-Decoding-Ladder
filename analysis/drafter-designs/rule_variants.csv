@@ -1,0 +1,11 @@
+f,rule,saved_all_pct,saved_dflash_friendly_pct,saved_copy_heavy_pct,switches_per_1000_tokens
+1.0,"enter 1, stay 1 (step_sim.py's rule)",7.19,-1.06,15.4,54.9
+1.0,"enter 2, stay 2",6.67,-0.45,13.75,38.57
+1.0,"enter 2, stay 1",6.59,-0.7,13.85,35.67
+1.0,"enter 3, stay 1",5.42,-0.5,11.31,24.52
+1.0,"enter after 2 drafts in a row with 1 confirmed, stay 1",7.59,0.17,14.98,27.22
+0.0,"enter 1, stay 1 (step_sim.py's rule)",10.5,0.95,20.0,54.9
+0.0,"enter 2, stay 2",9.04,0.76,17.29,38.57
+0.0,"enter 2, stay 1",9.17,0.62,17.67,35.67
+0.0,"enter 3, stay 1",7.48,0.45,14.49,24.52
+0.0,"enter after 2 drafts in a row with 1 confirmed, stay 1",9.79,1.13,18.41,27.22

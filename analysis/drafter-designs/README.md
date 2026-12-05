@@ -58,16 +58,38 @@ workloads is the obvious next try.
 
 ## What this means for the drafter
 
-1. A per-step, per-row choice made entirely on the GPU (select only, no CPU
-   read-back, nothing that touches CUDA graph capture) beats the window
-   router's best simulated result (7.2% against 6.6%), and unlike it does not
-   depend on every row in the batch agreeing.
+1. Compared at the same cost assumption, deciding every step beats deciding
+   every 32 tokens clearly: 7.2% against 4.0% when DFlash's pass still runs,
+   and 10.5% against 6.6% when it is skipped for free (`router_live_v2` rows
+   sync 1 and sync 0). The per-step choice is made entirely on the GPU (select
+   only, no CPU read-back, nothing that touches CUDA graph capture), and it does
+   not depend on every row in the batch agreeing.
 2. Skipping DFlash's pass adds about 0.5 point at batch 1 when the CPU sees the
    choice two steps late. Most of the remaining gap to 10.5% needs the skip
    decided on the GPU (a conditional node in the CUDA graph around the drafting
    pass), which is not checked against vLLM or PyTorch.
 3. Verifying both drafts each step bounds what a two-branch tree could add
    (13.3%); vLLM's Model Runner V2 verifies one chain per row today.
+
+## A stricter rule (`rule_variants.py`, `rule_variants.csv`)
+
+The one-token rule loses a little on DFlash-friendly work and switches about 55
+times per 1,000 tokens. Requiring two n-gram drafts in a row to have their first
+token confirmed before switching to n-gram, and staying on n-gram while the last
+draft has one confirmed, does better on everything but copy-heavy work, and
+halves the switching (DFlash's pass still running, f = 1):
+
+| Rule | All | DFlash-friendly workloads | Copy-heavy workloads | Switches per 1,000 tokens |
+|---|---|---|---|---|
+| enter 1, stay 1 | 7.2% | -1.1% | 15.4% | 55 |
+| **enter after 2 in a row, stay 1** | **7.6%** | **+0.2%** | 15.0% | **27** |
+| enter 2, stay 1 | 6.6% | -0.7% | 13.9% | 36 |
+
+DFlash-friendly: chat, fewshot, QA, summarisation, the twins, the six Spec-Bench
+sets. Copy-heavy: code edits (both), agent traces, code, synthetic prompts, RAG
+quoting, document QA. The five rules were compared on all prompts, not on held-out
+folds, so the winner is slightly flattered. Fewer switches also means the result
+leans less on the approximation for DFlash's acceptance after a switch (below).
 
 ## Limits
 
