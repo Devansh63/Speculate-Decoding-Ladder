@@ -70,6 +70,42 @@ directory overwrites the first.
 
 ---
 
+## 5 Dec 2026 (later): the per-step rule written as a drafter mode, with its GPU job (dtai6s); not submitted
+
+**Why.** `analysis/drafter-designs` simulates a rule that chooses the drafter
+every step on the GPU and never skips DFlash's drafting pass: 7.2% [5.6, 8.9]
+of decode time against always DFlash k 7 (`step_sim.csv`, row `lag-1 rule, t
+held out`, f 1), against 4.0% for the 32-token window router at the same cost
+(`router_live_v2/report_card.csv`, sync 1). Rerun here, `step_sim.py` gives a
+`step_sim.csv` identical to the committed one.
+
+**Written, all new files; nothing existing changed.**
+
+- `code/step_drafter.py`: the rule, on top of `combined_drafter.py`'s classes.
+  N-gram drafts a step when its draft at the previous step had at least `t`
+  leading tokens confirmed (t 1). DFlash's pass runs every step; the choice is
+  one `torch.where` per row. No zero-token call to DFlash and no CPU read-back,
+  the two parts of mode `router` least certain to work in the engine.
+- `code/run_step.py`: its launcher (`--step-t`), built from `run_combined.py`'s
+  own functions and guards.
+- `code/dtai6s_job.sh`, `submit_dtai6s.sh`, `dtai6s_check.py`: dtai6's job with
+  one more arm, `step`. Default arms `off ng pass step`, 30 prompts, walltime
+  00:25:00, the same two pieces and the same result directories as dtai6, so
+  finished arms are shared. If a dtai6 job of the piece is queued under the
+  same user, only `step` is submitted, so two jobs never write one directory.
+
+**Tested offline only.** `python3 code/test_step_drafter.py`: 33 checks (the
+rule against a scalar reference step by step, one and two requests; copied and
+fresh spans; DFlash called every step and never with zero tokens; slot reuse;
+the launcher). `bash code/test_dtai6s.sh`: 38 checks, and it runs
+`test_dtai6.sh` first (37, all pass). `test_combined_drafter.py` still passes.
+
+**Not tested.** Anything in vLLM or on a GPU. Not submitted.
+
+**What to expect from the job** (simulation, `step_sim.csv` by workload): code
+edits 37.6% saved against DFlash k 7, QA 0.5%. Chat and Spec-Bench lose 0.5 to
+8.6% in simulation; neither is in these two pieces.
+
 ## 5 Dec 2026: per-step drafter designs simulated; Sahil's 4 Dec work checked
 
 **Checked** (no files of Sahil's changed). The replay reproduces every recorded
