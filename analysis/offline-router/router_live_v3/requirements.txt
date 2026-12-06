@@ -1,0 +1,4 @@
+# Python 3.12.6
+numpy==2.2.0
+pandas==3.0.1
+scikit-learn==1.8.0

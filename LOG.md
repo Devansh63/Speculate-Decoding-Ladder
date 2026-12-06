@@ -70,6 +70,46 @@ directory overwrites the first.
 
 ---
 
+## 6 Dec 2026: dtai6 and dtai5 finished; router retrained at the measured cost; figures and poster draft
+
+Jobs 3729767 (dtai6, codeedit 8K, piece fmce8), 3729768 (dtai6, qa 2K, piece
+fmqa2) and 3724334 (dtai5, qa 2K) all completed with exit code 0. Numbers
+below are from `code/dtai6_check.py` and `code/dtai5_check.py` run on DeltaAI
+against `$LADDER_ROOT/results`; the result directories stay there.
+
+- **Output.** Every arm (ng, pass, cdf, cng, router) wrote the off arm's
+  tokens on 30 of 30 prompts in both workloads. cng against ng and cdf against
+  pass accepted identical lengths step for step.
+- **Decode seconds, codeedit 8K:** off 77.65, ng 18.57, pass 38.48, cdf 44.28,
+  cng 22.43, router 20.73. The router saves 46.1% [30.6, 54.7] against pass
+  and is 11.6% slower than stock ng.
+- **Decode seconds, qa 2K:** off 99.00, ng 75.29, pass 37.03, cdf 43.00,
+  cng 91.94, router 42.42. The router is 14.5% [10.3, 19.0] slower than pass
+  and slightly faster than cdf, so the loss is the scan, not the choices.
+- **Both workloads summed (arithmetic on the lines above, not printed by the
+  check):** router 63.15 s, pass 75.51 s, ng 93.86 s, so 16.4% less than
+  always DFlash and 32.7% less than always n-gram. One run per arm.
+- **Costs.** Sync fraction 0.86 [0.81, 0.95] on codeedit and 0.97 [0.88, 1.11]
+  on qa. The n-gram scan beside DFlash makes DFlash steps 14.2% and 15.9%
+  slower (1.57 and 1.36 ms a step). The window simulation does not charge
+  this scan cost, so its pooled saving is not a net figure.
+- **dtai5 with qa.** agent 16K and codeedit 8K as before. On qa 2K the resumed
+  off arm leaves the stored answer within 64 tokens on 16 of 50, 14 of 50 and
+  6 of 22 prompts (N 32, 128, 512); the check reports these as 3 problems.
+  This is plain decoding, so not a drafter fault; the cause is not confirmed.
+  On the prompts that stay on the stored answer both drafters accept as many
+  tokens resumed as uninterrupted.
+- **Retrain.** `python3 analysis/offline-router/router_live_v2/train_replay.py
+  --sync-fraction 0.9 --out analysis/offline-router/router_live_v3`, 0.9 being
+  the midpoint of the two readings. From `router_live_v3/report_card.csv`,
+  windows of 32 tokens, held out by source document: trained router 4.26%
+  [2.67, 5.90], threshold rule 2.64% [1.14, 4.21], window ceiling 7.35%
+  [5.70, 9.01]. The earlier scenarios are reproduced unchanged.
+- **Figures and poster.** `paper/figures/make_figures.py` writes the four
+  figures; `paper/poster/build_poster.py` fills the course template and lists
+  the source of each number in its header. Layout checked in a LibreOffice
+  render only.
+
 ## 5 Dec 2026 (afternoon): the two-in-a-row rule added to the per-step drafter and to dtai6s; not submitted
 
 **Why.** `analysis/drafter-designs/rule_variants.csv` (c215027): moving to

@@ -1,0 +1,82 @@
+{
+ "name": "live router v2 (combined n-gram + DFlash drafter, n-gram from the exact replay)",
+ "window_tokens": 32,
+ "draft_length": 7,
+ "arms": [
+  "ng7",
+  "df7"
+ ],
+ "features": [
+  "log_prompt_tokens",
+  "window_start",
+  "ng_prev",
+  "df_prev"
+ ],
+ "feature_notes": {
+  "log_prompt_tokens": "natural log of the prompt's token count",
+  "window_start": "answer position of the window's first token (the first window starts at 1)",
+  "ng_prev": "window tokens / n-gram steps - 1 over the previous window: accepted tokens per step n-gram had or would have had; None in the first window",
+  "df_prev": "the same for DFlash; None in the first window and whenever n-gram drafted the previous window"
+ },
+ "target": "log(window seconds of the arm / window seconds of plain decoding), one regressor per arm",
+ "model": "sklearn.ensemble.HistGradientBoostingRegressor",
+ "params": {
+  "max_iter": 120,
+  "max_depth": 5,
+  "learning_rate": 0.1,
+  "random_state": 0
+ },
+ "scenarios": {
+  "sync 0": {
+   "sync_fraction": 0.0,
+   "back_to_dflash_cost_steps": 0.0,
+   "rule_threshold_ng_prev": 2.5
+  },
+  "sync 0.5": {
+   "sync_fraction": 0.5,
+   "back_to_dflash_cost_steps": 0.0,
+   "rule_threshold_ng_prev": 2.75
+  },
+  "sync 1": {
+   "sync_fraction": 1.0,
+   "back_to_dflash_cost_steps": 0.0,
+   "rule_threshold_ng_prev": 3.25
+  },
+  "lazy 1": {
+   "sync_fraction": 0.0,
+   "back_to_dflash_cost_steps": 1.0,
+   "rule_threshold_ng_prev": 2.5
+  },
+  "lazy 2": {
+   "sync_fraction": 0.0,
+   "back_to_dflash_cost_steps": 2.0,
+   "rule_threshold_ng_prev": 2.5
+  },
+  "sync 0.9": {
+   "sync_fraction": 0.9,
+   "back_to_dflash_cost_steps": 0.0,
+   "rule_threshold_ng_prev": 3.25
+  }
+ },
+ "default_scenario": "sync 0.9",
+ "default_scenario_source": "measured sync fraction",
+ "rule": "no model needed: draft with n-gram when ng_prev >= rule_threshold_ng_prev, else DFlash; DFlash in the first window",
+ "training": {
+  "prompts": 2319,
+  "source_documents": 1306,
+  "answer_tokens": 832434,
+  "windows": 27057,
+  "ngram_k7_source": "exact: min(n-gram k 11 accepted length, 7) at every position, results/gh200r_replay/ngram_accept.json.gz",
+  "batch1_prompts_csv_sha256": "73dd1f5c0d6afbe2d6a8967251913b69048e6dd834b8b6d58d792eb5737f9181",
+  "steps_json_sha256": "aa192a244b3488e07a0b48e85b1b956d65c1cef18689f140b336113d5e565b03",
+  "repo_commit_at_training": "5cb45959dcf96479b10be73c4573126ce8620e56",
+  "ngram_replay_sha256": "ea93d65032a95a667dded32cc0c9ba85b802aab44ae64d3ed7ffd422a21747c0"
+ },
+ "packages": {
+  "python": "3.12.6",
+  "numpy": "2.2.0",
+  "pandas": "3.0.1",
+  "scikit-learn": "1.8.0"
+ },
+ "model_sha256": "d0348d26516882ebeddb6f6a8ff39422b2163e288e59549920dc5ecbccd71982"
+}
