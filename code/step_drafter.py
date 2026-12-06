@@ -12,6 +12,17 @@ The rule (analysis/drafter-designs/README.md, "Per-step GPU rule, select only")
   a request's first step. t is the only setting (1 in every held-out fold of
   the simulation).
 
+  The general form (analysis/drafter-designs/rule_variants.py) has three
+  settings. "Confirmed" is the count above, for the last step's n-gram draft.
+    t      confirmed tokens needed to move from DFlash to n-gram ("enter")
+    stay   confirmed tokens needed to keep drafting with n-gram; when not
+           given it equals t, so t alone is one threshold for both
+    two    if set, moving to n-gram also needs the draft before the last one
+           to have had at least one token confirmed (two drafts in a row)
+  Defaults t 1, stay 1, two off are the rule of the first paragraph.
+  t 1, stay 1, two on is rule_variants.py's best: 7.6% against 7.2%, half the
+  changes of drafter, and no loss on DFlash-friendly workloads in simulation.
+
 How it differs from mode "router" of combined_drafter.py
   - The choice is made every step, not every 32 answer tokens.
   - DFlash's drafting pass runs on every step. Nothing is skipped, so there is
@@ -36,18 +47,19 @@ import torch
 
 import combined_drafter as cd
 
-SETTINGS = {"t": 1}          # filled by run_step.py before the engine is built
+SETTINGS = {"t": 1, "stay": None, "two": False}          # filled by run_step.py before the engine is built
 STEP_STAT_NAMES = ("rows_chose_ngram", "rows_chose_dflash", "changes")
 
 
 class StepState(cd.RouterState):
     """RouterState's scoring and counts, with the choice made every step."""
 
-    def __init__(self, max_reqs, k, t, max_len, device):
+    def __init__(self, max_reqs, k, t, max_len, device, stay=None, two=False):
         # Mode "dflash" keeps the parent from ever touching want_ng; a window
         # that never closes keeps its window sums out of the way.
         super().__init__(max_reqs, k, 1 << 40, 0.0, "dflash", max_len, device)
-        self.t = int(t)
+        self.t, self.stay, self.two = int(t), int(t if stay is None else stay), bool(two)
+        self.last_conf = torch.full((max_reqs,), -1, dtype=torch.int64, device=device)  # confirmed count seen at the last step; -1 = none
         self.last_tok = torch.zeros(max_reqs, k, dtype=torch.int64, device=device)   # n-gram's draft at the last step
         self.last_pos = torch.full((max_reqs,), -1, dtype=torch.int64, device=device)  # where it starts; -1 = none
         self.step_stats = torch.zeros(len(STEP_STAT_NAMES), dtype=torch.float64, device=device)
@@ -55,7 +67,9 @@ class StepState(cd.RouterState):
     def reset(self, slots):
         super().reset(slots)
         if slots:
-            self.last_pos[torch.as_tensor(slots, dtype=torch.int64, device=self.last_pos.device)] = -1
+            s = torch.as_tensor(slots, dtype=torch.int64, device=self.last_pos.device)
+            self.last_pos[s] = -1
+            self.last_conf[s] = -1
 
     def step(self, idx, total_len, token_ids, num_sampled, ng_drafts):
         k = self.k
@@ -69,11 +83,15 @@ class StepState(cd.RouterState):
         hist = token_ids[idx[:, None], cols].long()
         inside = self.ar_k < known[:, None]
         right = ((hist == self.last_tok[idx]) & inside).long().cumprod(-1).sum(-1)
-        want = live & (right >= self.t)
+        old = self.want_ng[idx]                      # what this row drafted with at the last step
+        enter = right >= self.t
+        if self.two:
+            enter = enter & (self.last_conf[idx] >= 1)
+        want = live & torch.where(old, right >= self.stay, enter)
+        self.last_conf[idx] = torch.where(live, right, torch.full_like(right, -1))
 
         super().step(idx, total_len, token_ids, num_sampled, ng_drafts)   # credit, scoring, counts
 
-        old = self.want_ng[idx]
         self.want_ng[idx] = want
         w = want.double()
         self.step_stats[0] += w.sum()
@@ -98,9 +116,11 @@ class StepMixin(cd.CombinedMixin):
         super().attach(ngram, req_states, dict(settings, mode="dflash"))   # slot bookkeeping, counters
         self._c_mode = "step"
         self._c_state = StepState(self.max_num_reqs, self.num_speculative_steps, SETTINGS["t"],
-                                  req_states.max_model_len, self.device)
-        print(f"[step drafter] per-step rule in place: n-gram when the last n-gram draft had "
-              f">= {self._c_state.t} token(s) confirmed; DFlash's drafting pass runs every step", flush=True)
+                                  req_states.max_model_len, self.device, SETTINGS["stay"], SETTINGS["two"])
+        st = self._c_state
+        print(f"[step drafter] per-step rule in place: move to n-gram at >= {st.t} confirmed token(s)"
+              f"{' on two drafts in a row' if st.two else ''}, stay at >= {st.stay}; "
+              f"DFlash's drafting pass runs every step", flush=True)
 
     def propose(self, input_batch, attn_metadata, slot_mappings, last_hidden_states, aux_hidden_states,
                 num_sampled, num_rejected, last_sampled, next_prefill_tokens, temperature, seeds,
@@ -136,7 +156,7 @@ class StepMixin(cd.CombinedMixin):
     def combined_stats(self):
         d = super().combined_stats()
         d["mode"] = "step"
-        d["t"] = self._c_state.t
+        d["t"], d["stay"], d["two"] = self._c_state.t, self._c_state.stay, self._c_state.two
         return d
 
 
@@ -144,10 +164,10 @@ def make_class(dflash_class):
     return type("StepDrafter", (StepMixin, dflash_class), {})
 
 
-def install(combined_module, t):
+def install(combined_module, t, stay=None, two=False):
     """Make combined_drafter.init_speculator build the per-step drafter. Its own
     checks (method dflash, plain DFlash architecture) and its n-gram set-up are kept."""
-    if int(t) < 1:
-        raise ValueError("t must be at least 1")
-    SETTINGS["t"] = int(t)
+    if int(t) < 1 or (stay is not None and int(stay) < 1):
+        raise ValueError("t and stay must be at least 1")
+    SETTINGS.update(t=int(t), stay=None if stay is None else int(stay), two=bool(two))
     combined_module.make_class = make_class

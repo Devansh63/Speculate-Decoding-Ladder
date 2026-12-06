@@ -13,8 +13,8 @@
 #
 # Groups:
 #   S1 syntax of every new file
-#   S2 dtai6s_job.sh end to end: beside a finished dtai6 piece only the step
-#      arm runs; alone it runs its four arms; reruns skip; a run where no
+#   S2 dtai6s_job.sh end to end: beside a finished dtai6 piece only the two
+#      step arms run; alone it runs its five arms; reruns skip; a run where no
 #      drafter was built fails and says so
 #   S3 submit_dtai6s.sh: the plan, what sbatch receives, and that arms a
 #      queued dtai6 job will write are left to it
@@ -56,16 +56,18 @@ job () { ( cd "$CODE" && PIECE=$1 WL=$2 B=$3 bash dtai6s_job.sh ) > "$W/sjob_$1.
 job t1 codeedit 8K; RC=$?
 L=$W/sjob_t1.log
 D=$R/gh200d6_codeedit_8K_combined_step_pt1
-check "beside a finished dtai6 piece: exits 0, runs only the step arm" "[ $RC = 0 ] && grep -q 'arms run: 1   failed: 0   already there: 3' '$L'"
+check "beside a finished dtai6 piece: exits 0, runs only the two step arms" "[ $RC = 0 ] && grep -q 'arms run: 2   failed: 0   already there: 3' '$L'"
 check "the step arm writes one DFlash k 7 row in its own directory" \
       "[ \$(grep -c . '$D/results.jsonl') = 1 ] && grep -q '\"rung\": \"dflash\", \"bucket\": \"8K\", \"k\": 7' '$D/results.jsonl'"
-check "and one drafter record with mode step and t 1" "[ \$(grep -c '\"settings\": {\"mode\": \"step\", \"t\": 1' '$D/combined_drafter.jsonl') = 1 ]"
-check "the step arm ran with the engine in-process" "[ \$(grep -c '\"multiproc\": \"0\"' '$W/stub.log') = 1 ] && ! grep -q '\"multiproc\": null' '$W/stub.log'"
+check "and one drafter record with mode step, t 1, two off" "[ \$(grep -c '\"settings\": {\"mode\": \"step\", \"t\": 1, \"stay\": 1, \"two\": false' '$D/combined_drafter.jsonl') = 1 ]"
+check "the step2 arm has its own directory and a record with two on" \
+      "[ \$(grep -c . '${D/_step_/_step2_}/results.jsonl') = 1 ] && [ \$(grep -c '\"settings\": {\"mode\": \"step\", \"t\": 1, \"stay\": 1, \"two\": true' '${D/_step_/_step2_}/combined_drafter.jsonl') = 1 ]"
+check "both step arms ran with the engine in-process" "[ \$(grep -c '\"multiproc\": \"0\"' '$W/stub.log') = 2 ] && ! grep -q '\"multiproc\": null' '$W/stub.log'"
 check "the log names the check script for this job" "grep -q 'dtai6s_check.py --results' '$L'"
 job t1 codeedit 8K; RC=$?
-check "a rerun runs nothing and exits 0" "[ $RC = 0 ] && grep -q 'arms run: 0   failed: 0   already there: 4' '$L'"
+check "a rerun runs nothing and exits 0" "[ $RC = 0 ] && grep -q 'arms run: 0   failed: 0   already there: 5' '$L'"
 job s2 qa 2K; RC=$?
-check "alone: four arms run (off, ng, pass, step), none failed" "[ $RC = 0 ] && grep -q 'arms run: 4   failed: 0   already there: 0' '$W/sjob_s2.log'"
+check "alone: five arms run (off, ng, pass, step, step2), none failed" "[ $RC = 0 ] && grep -q 'arms run: 5   failed: 0   already there: 0' '$W/sjob_s2.log'"
 check "alone: the stock arms and the two launcher arms each wrote their directory" \
       "[ \$(grep -c . '$R/gh200d6_qa_2K_inproc_ps2/results.jsonl') = 2 ] && [ -s '$R/gh200d6_qa_2K_combined_passthrough_ps2/results.jsonl' ] && [ -s '$R/gh200d6_qa_2K_combined_step_ps2/results.jsonl' ]"
 ( cd "$CODE" && STEP_T=2 ARMS="step" PIECE=s3 WL=qa B=2K bash dtai6s_job.sh ) > "$W/sjob_s3.log" 2>&1
@@ -80,16 +82,16 @@ check "dtai6's arms still work from this job script (router)" "[ $RC = 0 ] && gr
 
 echo "S3 submit_dtai6s.sh"
 bash "$CODE/submit_dtai6s.sh" > "$W/splan.log" 2>&1; RC=$?
-check "the plan lists both pieces with four arms and submits nothing" \
-      "[ $RC = 0 ] && [ \$(grep -c 'arms: off ng pass step' '$W/splan.log') = 2 ] && grep -q 'plan only' '$W/splan.log' && [ ! -e '$W/sbatch.log' ]"
+check "the plan lists both pieces with five arms and submits nothing" \
+      "[ $RC = 0 ] && [ \$(grep -c 'arms: off ng pass step step2' '$W/splan.log') = 2 ] && grep -q 'plan only' '$W/splan.log' && [ ! -e '$W/sbatch.log' ]"
 bash "$CODE/submit_dtai6s.sh" GO=1 PACE=0 > "$W/sgo.log" 2>&1
 check "GO=1 submits two jobs with the settings" \
-      "[ \$(grep -c . '$W/sbatch.log') = 2 ] && grep -q 'PIECE=fmce8 WL=codeedit B=8K ARMS=off ng pass step LIM1=30 TAU=2.75 STEP_T=1 ' '$W/sbatch.log' && grep -q -- '--job-name=dtai6s-qa_2K-pfmqa2' '$W/sbatch.log' && grep -q -- '--time=00:25:00' '$W/sbatch.log'"
+      "[ \$(grep -c . '$W/sbatch.log') = 2 ] && grep -q 'PIECE=fmce8 WL=codeedit B=8K ARMS=off ng pass step step2 LIM1=30 TAU=2.75 STEP_T=1 ' '$W/sbatch.log' && grep -q -- '--job-name=dtai6s-qa_2K-pfmqa2' '$W/sbatch.log' && grep -q -- '--time=00:25:00' '$W/sbatch.log'"
 check "only dtai6s_job.sh is submitted, logs are dtai6s-" "[ \$(grep -c 'dtai6s_job.sh\$' '$W/sbatch.log') = 2 ] && [ \$(grep -c 'logs/dtai6s-' '$W/sbatch.log') = 2 ]"
 printf 'dtai6-codeedit_8K-pfmce8\ndtai6-qa_2K-pfmqa2\n' > "$W/queued.txt"; rm -f "$W/sbatch.log"
 bash "$CODE/submit_dtai6s.sh" GO=1 PACE=0 > "$W/sgo2.log" 2>&1
-check "with dtai6 jobs queued, only the step arm is submitted for each piece" \
-      "[ \$(grep -c . '$W/sbatch.log') = 2 ] && [ \$(grep -c 'ARMS=step LIM1' '$W/sbatch.log') = 2 ] && grep -q 'its arms are left to it' '$W/sgo2.log'"
+check "with dtai6 jobs queued, only the two step arms are submitted for each piece" \
+      "[ \$(grep -c . '$W/sbatch.log') = 2 ] && [ \$(grep -c 'ARMS=step step2 LIM1' '$W/sbatch.log') = 2 ] && grep -q 'its arms are left to it' '$W/sgo2.log'"
 rm -f "$W/sbatch.log"
 bash "$CODE/submit_dtai6s.sh" GO=1 PACE=0 ARMS="off pass" > "$W/sgo3.log" 2>&1
 check "with dtai6 queued and no arm of its own left, nothing is submitted" "[ ! -e '$W/sbatch.log' ] && [ \$(grep -c 'nothing to run' '$W/sgo3.log') = 2 ]"
@@ -108,11 +110,12 @@ chk () { python3 "$CODE/dtai6s_check.py" --results "$R" --wl codeedit --b 8K --p
 chk; RC=$?
 C=$W/scheck.log
 check "reads the stub piece and exits 0" "[ $RC = 0 ] && grep -q 'no problems found' '$C'"
-check "finds off, ng, pass, router and step" "grep -q 'arms found: off ng pass router step   missing: none' '$C'"
-check "every arm identical to off" "[ \$(grep -c '12 of 12 prompts identical' '$C') = 4 ]"
+check "finds off, ng, pass, router, step and step2" "grep -q 'arms found: off ng pass router step step2   missing: none' '$C'"
+check "every arm identical to off" "[ \$(grep -c '12 of 12 prompts identical' '$C') = 5 ]"
 check "the result lines are printed: against pass, ng, hindsight and the window rule" \
-      "grep -q 'against always DFlash k 7 (pass): saves 0.0%' '$C' && grep -q 'against always n-gram k 7 (ng): saves' '$C' && grep -q 'the per-step rule against that' '$C' && grep -q 'against the 32-token window rule (router): saves' '$C'"
-check "the step cost line is printed" "grep -q 'a per-step drafter step takes +0.0% against a DFlash step' '$C'"
+      "grep -q 'step against always DFlash k 7 (pass): saves 0.0%' '$C' && grep -q 'step2 against always DFlash k 7 (pass): saves 0.0%' '$C' && [ \$(grep -c 'against always n-gram k 7 (ng): saves' '$C') = 2 ] && grep -q 'step2 against that' '$C' && [ \$(grep -c 'against the 32-token window rule (router): saves' '$C') = 2 ]"
+check "step2 is compared with step" "grep -q 'step2 against step: saves 0.0%' '$C'"
+check "the step cost lines are printed" "grep -q 'a step step takes +0.0% against a DFlash step' '$C' && grep -q 'a step2 step takes +0.0% against a DFlash step' '$C'"
 cp -r "$D" "$W/keep_step"
 python3 - "$D" <<'EOF'
 import glob, gzip, json, sys
@@ -126,11 +129,15 @@ check "a changed token is caught: exit 1, the prompt and position named" "[ $RC 
 rm -rf "$D"; cp -r "$W/keep_step" "$D"
 sed -i.bak 's/"dflash_pass_skipped": 0/"dflash_pass_skipped": 9/' "$D/combined_drafter.jsonl"
 chk; RC=$?
-check "a skipped drafting pass is caught: this mode never skips" "[ $RC = 1 ] && grep -q 'THESE COUNTS DO NOT FIT THE MODE' '$C'"
+check "a skipped drafting pass is caught: this mode never skips" "[ $RC = 1 ] && grep -q 'THESE COUNTS OR SETTINGS DO NOT FIT THE ARM' '$C' && grep -q 'step: counts or settings' '$C'"
+rm -rf "$D"; cp -r "$W/keep_step" "$D"
+sed -i.bak 's/"two": true/"two": false/' "${D/_step_/_step2_}/combined_drafter.jsonl"
+chk; RC=$?
+check "a step2 arm that ran the plain rule is caught" "[ $RC = 1 ] && grep -q 'step2: counts or settings do not fit the arm' '$C'"
 python3 "$CODE/dtai6s_check.py" --results "$R" --wl qa --b 2K --piece s2 > "$W/scheck2.log" 2>&1; RC=$?
-check "a piece run alone (no router arm) is read without complaint" "[ $RC = 0 ] && grep -q 'arms found: off ng pass step   missing: none' '$W/scheck2.log'"
+check "a piece run alone (no router arm) is read without complaint" "[ $RC = 0 ] && grep -q 'arms found: off ng pass step step2   missing: none' '$W/scheck2.log'"
 python3 "$CODE/dtai6s_check.py" --results "$R" --wl qa --b 2K --piece s4 > "$W/scheck3.log" 2>&1
-check "a piece whose step arm failed still reads, and says what is missing" "grep -q 'arms found: off' '$W/scheck3.log' && grep -q 'needs arms step and pass' '$W/scheck3.log'"
+check "a piece whose step arm failed still reads, and says what is missing" "grep -q 'arms found: off' '$W/scheck3.log' && grep -q 'needs arms pass and step or step2' '$W/scheck3.log'"
 python3 "$CODE/dtai6s_check.py" --results "$R" --wl qa --b 2K --piece none > "$W/scheck4.log" 2>&1; RC=$?
 check "a piece that is not there exits with a message" "[ $RC != 0 ] && grep -q 'nothing found' '$W/scheck4.log'"
 

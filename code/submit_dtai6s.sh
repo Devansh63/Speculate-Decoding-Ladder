@@ -12,7 +12,7 @@
 #
 # Knobs (KEY=VALUE arguments or environment):
 #   ONLY SKIP   piece tags to keep or leave out
-#   ARMS        default "off ng pass step". If a dtai6 job of the same piece is
+#   ARMS        default "off ng pass step step2". If a dtai6 job of the same piece is
 #               queued or running under this user, the arms it will write (off
 #               ng pass cdf cng router) are left to it and only the rest run
 #               here, so the two never write one directory at once.
@@ -26,8 +26,8 @@
 #   fmce8   code edits 8K     (simulated saving of the per-step rule: 37.6%)
 #   fmqa2   QA 2K             (simulated: 0.5%)
 #
-# Time. Four arms at 30 prompts, sized from dtai6's estimate of about 2.5
-# minutes an arm: about 10 minutes, 16 at worst. One arm alone: about 4.
+# Time. Five arms at 30 prompts, sized from dtai6's estimate of about 2.5
+# minutes an arm: about 13 minutes, 20 at worst. The two step arms alone: about 6.
 
 set -euo pipefail
 for kv in "$@"; do
@@ -37,7 +37,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 GO=${GO:-0}
 PART=${PART:-ghx4}
 WALL=${WALL:-00:25:00}
-ARMS=${ARMS:-off ng pass step}
+ARMS=${ARMS:-off ng pass step step2}
 STEP_T=${STEP_T:-1}
 LIM1=${LIM1:-30}
 TAU=${TAU:-2.75}
@@ -58,7 +58,7 @@ for f in dtai6s_job.sh run_benchmark.v5e.py run_combined.py combined_drafter.py 
 done
 grep -q 'HARNESS_VERSION = "v5e' "$HERE/run_benchmark.v5e.py" || { echo "run_benchmark.v5e.py is not harness v5e" >&2; exit 1; }
 for a in $ARMS; do
-  case "$a" in off|ng|df|pass|cdf|cng|router|step) ;; *) echo "ARMS has '$a'; known: off ng df pass cdf cng router step" >&2; exit 1 ;; esac
+  case "$a" in off|ng|df|pass|cdf|cng|router|step|step2) ;; *) echo "ARMS has '$a'; known: off ng df pass cdf cng router step step2" >&2; exit 1 ;; esac
 done
 ROUTER=${LADDER_ROUTER:-$LADDER_ROOT/data/router}
 mkdir -p "$LADDER_ROOT/logs" "$LADDER_ROOT/results"
@@ -119,7 +119,7 @@ fmce8 codeedit 8K
 fmqa2 qa 2K
 EOF
 echo
-echo "$n pieces, each 1 GPU for up to $WALL; about 10 minutes each expected (4 with one arm)."
+echo "$n pieces, each 1 GPU for up to $WALL; about 13 minutes each expected (6 for the two step arms alone)."
 echo "A piece that already has some arms runs only the missing ones."
 if [ "$GO" = "1" ]; then
   echo "submitted $nsub:"; for s in "${SUBMITTED[@]:-}"; do echo "  $s"; done

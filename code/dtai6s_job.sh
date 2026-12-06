@@ -1,8 +1,8 @@
 #!/bin/bash
 # One piece of the per-step drafter's first GPU test (dtai6s) on one GH200.
 # Submit with submit_dtai6s.sh, never with a bare sbatch. New file; dtai6_job.sh
-# is not changed. It is dtai6_job.sh with one more arm, "step": the per-step
-# rule of code/step_drafter.py (analysis/drafter-designs/README.md).
+# is not changed. It is dtai6_job.sh with two more arms, "step" and "step2": the
+# per-step rules of code/step_drafter.py (analysis/drafter-designs/README.md).
 #
 # Same settings as dtai6: one workload file, batch 1, chat format, harness v5e,
 # 1024 new tokens, natural stopping, each arm in its own process, EVERY arm
@@ -13,19 +13,21 @@
 #   ng      stock n-gram k 7                     n-gram alone
 #   pass    launcher, mode passthrough           DFlash k 7 alone: the baseline
 #   step    run_step.py, t $STEP_T                    the per-step rule
+#   step2   run_step.py, t $STEP_T, two in a row      the same, moving to n-gram only after
+#                                                two drafts in a row had a token confirmed
 #   router  launcher, mode router, tau $TAU      the 32-token window rule (optional)
 #   cdf cng df                                   as in dtai6_job.sh (optional)
 #
 # Results go where dtai6 puts them, so the two jobs share finished arms:
 #   $LADDER_ROOT/results/gh200d6_<WL>_<B>_inproc_p<PIECE>            off, ng, df
-#   $LADDER_ROOT/results/gh200d6_<WL>_<B>_combined_<mode>_p<PIECE>   pass, cdf, cng, router, step
+#   $LADDER_ROOT/results/gh200d6_<WL>_<B>_combined_<mode>_p<PIECE>   pass, cdf, cng, router, step, step2
 # An arm that already has its row is skipped. Do NOT run this beside a dtai6
 # job of the same piece with arms in common: two processes would write one
 # directory. submit_dtai6s.sh checks the queue and narrows the arms to "step".
 #
 # Settings (environment, set by submit_dtai6s.sh):
 #   PIECE WL B LIM1 MAXTOK TAU   as dtai6_job.sh
-#   ARMS    default "off ng pass step"
+#   ARMS    default "off ng pass step step2"
 #   STEP_T  the per-step rule's t (default 1)
 #
 # Read it with code/dtai6s_check.py.
@@ -69,21 +71,22 @@ LIM1=${LIM1:-30}
 [ "$LIM1" -gt $((ROWS - 2)) ] && LIM1=$((ROWS - 2))
 MAXTOK=${MAXTOK:-1024}
 TAU=${TAU:-2.75}
-ARMS=${ARMS:-off ng pass step}
+ARMS=${ARMS:-off ng pass step step2}
 STEP_T=${STEP_T:-1}
-step () {  # the per-step rule, through run_step.py
-  local out; out=$(out_c step)
+step () {  # $1 arm (also the directory's mode tag), then extra run_step.py options
+  local arm=$1; shift
+  local out; out=$(out_c "$arm")
   local before; before=$(rows_in "$out" dflash)
-  if [ "${before:-0}" -ge 1 ]; then SKIPPED=$((SKIPPED + 1)); STATUS+=("have    step  $out"); return; fi
-  echo "### arm step: per-step drafter, t $STEP_T  $(date +%H:%M:%S)"
+  if [ "${before:-0}" -ge 1 ]; then SKIPPED=$((SKIPPED + 1)); STATUS+=("have    $arm  $out"); return; fi
+  echo "### arm $arm: per-step drafter, t $STEP_T $*  $(date +%H:%M:%S)"
   RAN=$((RAN + 1)); mkdir -p "$out"
-  python3 "$HERE/run_step.py" --step-t "$STEP_T" "${COMMON[@]}" --rung dflash --k 7 \
+  python3 "$HERE/run_step.py" --step-t "$STEP_T" "$@" "${COMMON[@]}" --rung dflash --k 7 \
     --draft "$DRAFT" --per-request-spec detailed --outdir "$out"
-  note step $? "$out" dflash "$before"
+  note "$arm" $? "$out" dflash "$before"
 }
 
 for a in $ARMS; do
-  case "$a" in off|ng|df|pass|cdf|cng|router|step) ;; *) echo "ABORT: ARMS has '$a'; known: off ng df pass cdf cng router step."; exit 1 ;; esac
+  case "$a" in off|ng|df|pass|cdf|cng|router|step|step2) ;; *) echo "ABORT: ARMS has '$a'; known: off ng df pass cdf cng router step step2."; exit 1 ;; esac
 done
 
 OUT_S=$RES/gh200d6_${WL}_${B}_inproc_p$PIECE
@@ -148,7 +151,8 @@ for a in $ARMS; do
     cdf)    combined cdf dflash ;;
     cng)    combined cng ngram ;;
     router) combined router router --combined-tau "$TAU" ;;
-    step)   step ;;
+    step)   step step ;;
+    step2)  step step2 --step-two ;;
   esac
 done
 date

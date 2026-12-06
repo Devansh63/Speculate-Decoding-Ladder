@@ -3,7 +3,7 @@
 
 Not run on a GPU yet; see the header of code/step_drafter.py.
 
-    python3 code/run_step.py [--step-t 1] \
+    python3 code/run_step.py [--step-t 1] [--step-stay N] [--step-two] \
         <the harness's own arguments, with --rung dflash --k 7 --draft ...>
 
 It does what code/run_combined.py does (engine in this process, the model
@@ -12,9 +12,14 @@ file's own functions, and then makes the drafter it builds the per-step one.
 run_combined.py and combined_drafter.py are not edited.
 
 Options
-  --step-t   tokens of the last n-gram draft that must be confirmed before
-             n-gram drafts the next step. Default 1, the value every held-out
-             fold picked in analysis/drafter-designs/step_sim.py.
+  --step-t     tokens of the last n-gram draft that must be confirmed before
+               a request moves from DFlash to n-gram. Default 1, the value
+               every held-out fold picked in analysis/drafter-designs/step_sim.py.
+  --step-stay  tokens that must be confirmed to keep drafting with n-gram.
+               Default: the same as --step-t.
+  --step-two   moving to n-gram also needs the draft before the last one to
+               have had a token confirmed: two drafts in a row. This is the
+               best rule of analysis/drafter-designs/rule_variants.py.
 
 Guards are run_combined.py's: --rung dflash, temperature 0, and an --outdir
 with "combined" in its last path component. If no drafter was built in this
@@ -39,12 +44,14 @@ import run_combined as rc  # noqa: E402
 def parse(argv):
     p = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     p.add_argument("--step-t", type=int, default=1)
+    p.add_argument("--step-stay", type=int, default=None)
+    p.add_argument("--step-two", action="store_true")
     own, rest = p.parse_known_args(argv)
-    if own.step_t < 1:
-        sys.exit("run_step: --step-t must be at least 1.")
+    if own.step_t < 1 or (own.step_stay is not None and own.step_stay < 1):
+        sys.exit("run_step: --step-t and --step-stay must be at least 1.")
     for a in rest:
         if a.startswith("--combined-"):
-            sys.exit(f"run_step: {a.split('=')[0]} belongs to run_combined.py; this launcher takes --step-t only.")
+            sys.exit(f"run_step: {a.split('=')[0]} belongs to run_combined.py; this launcher takes --step-* options only.")
     return own, rest
 
 
@@ -56,10 +63,10 @@ def settings(own, rest):
     return s, outdir
 
 
-def install(s, t):
+def install(s, t, stay=None, two=False):
     cd = rc.install(s)
     import step_drafter as sd
-    sd.install(cd, t)
+    sd.install(cd, t, stay, two)
     return cd
 
 
@@ -67,8 +74,8 @@ def main():
     own, rest = parse(sys.argv[1:])
     s, outdir = settings(own, rest)
     harness = os.environ.get("LADDER_RUN") or os.path.join(HERE, "run_benchmark.v5e.py")
-    cd = install(s, own.step_t)
-    print(f"[run_step] per-step rule, t={own.step_t} harness={harness}", flush=True)
+    cd = install(s, own.step_t, own.step_stay, own.step_two)
+    print(f"[run_step] per-step rule, t={own.step_t} stay={own.step_stay} two={own.step_two} harness={harness}", flush=True)
     sys.argv = [harness] + rest
     code = 0
     try:
@@ -78,7 +85,7 @@ def main():
         if code and not isinstance(e.code, int):
             print(e.code, file=sys.stderr)
     record = {"when": datetime.datetime.now().isoformat(timespec="seconds"),
-              "settings": {"mode": "step", "t": own.step_t, "lookup_min": s["lookup_min"], "lookup_max": s["lookup_max"]},
+              "settings": {"mode": "step", "t": own.step_t, "stay": own.step_t if own.step_stay is None else own.step_stay, "two": own.step_two, "lookup_min": s["lookup_min"], "lookup_max": s["lookup_max"]},
               "harness": os.path.basename(harness), "harness_args": rest, "harness_exit": code,
               "drafters_built": len(cd.BUILT)}
     for d in cd.BUILT[-1:]:

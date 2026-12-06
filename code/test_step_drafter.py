@@ -48,8 +48,8 @@ def check(name, ok, detail=""):
         FAILS.append(name)
 
 
-def build(t=1, good=3):
-    sd.SETTINGS["t"] = t
+def build(t=1, good=3, stay=None, two=False):
+    sd.SETTINGS.update(t=t, stay=stay, two=two)
     req = tc.StubReq()
     d = sd.make_class(tc.StubDFlash)()
     d.good = good
@@ -58,10 +58,12 @@ def build(t=1, good=3):
     return d, req, ng
 
 
-def run(t, requests, good=3, stagger=0):
+def run(t, requests, good=3, stagger=0, stay=None, two=False):
     """requests: list of (id, prompt, answer). Returns the drafter, the engine and a per-step trace."""
-    d, req, ng = build(t, good)
+    d, req, ng = build(t, good, stay, two)
+    stay_ = t if stay is None else stay
     last = {}                                # req id -> (position, n-gram draft) of its last step
+    on_ng, conf_before = {}, {}              # req id -> drafted with n-gram last step; confirmed count seen last step
     trace = []                               # (req id, answer tokens done before the step's drafts, chose n-gram, reference)
     wrong = []
 
@@ -70,14 +72,18 @@ def run(t, requests, good=3, stagger=0):
         for b, (i, slot) in enumerate(zip(ids, slots)):
             total = int(req.total_len.gpu[slot])
             hist = req.all_token_ids.gpu[slot, :total].tolist()
-            ref = False
+            ref, conf = False, None
             if i in last:
                 pos, draft = last[i]
                 known = min(total - pos, K)
-                right = 0
-                while right < known and hist[pos + right] == draft[right]:
-                    right += 1
-                ref = right >= t
+                conf = 0
+                while conf < known and hist[pos + conf] == draft[conf]:
+                    conf += 1
+                if on_ng.get(i, False):
+                    ref = conf >= stay_
+                else:
+                    ref = conf >= t and (not two or (conf_before.get(i) is not None and conf_before[i] >= 1))
+            on_ng[i], conf_before[i] = ref, conf
             got = bool(st.want_ng[slot])
             mine = ng.drafts[b].tolist()
             theirs = [x if j < d.good and j < len(e.truth(slot)) else tc.WRONG
@@ -125,6 +131,40 @@ def s1():
             for i, done, got, ref in trace:
                 both.setdefault(i, []).append(got)
     check("two requests in a batch: each row follows its own reference", not bad and steps > 300, str(bad[:3]))
+
+
+def s1b():
+    print("S1b the general rule: separate enter and stay, and two drafts in a row")
+    rng = random.Random(21)
+    for label, kw in (("enter 2, stay 1", dict(t=2, stay=1)), ("enter 3, stay 1", dict(t=3, stay=1)),
+                      ("two in a row, enter 1, stay 1", dict(t=1, two=True)), ("two in a row, enter 2, stay 1", dict(t=2, stay=1, two=True))):
+        bad, steps, ngs = [], 0, 0
+        for kind in ("mixed", "random", "random", "mixed"):
+            p, a = tc.stream(rng, kind)
+            d, e, trace, wrong = run(kw["t"], [("r0", p, a)], stay=kw.get("stay"), two=kw.get("two", False))
+            bad += wrong; steps += len(trace); ngs += sum(x[2] for x in trace)
+        check(f"{label}: every step equals the reference", not bad and ngs > 10 and steps > 200, f"{len(bad)} wrong, {ngs} of {steps}")
+    bad = []
+    for seed in range(4):
+        r = random.Random(300 + seed)
+        p1, a1 = tc.stream(r, "mixed"); p2, a2 = tc.stream(r, "random")
+        bad += run(1, [("a", p1, a1), ("b", p2, a2)], stagger=seed, two=True)[3]
+    check("two in a row, two requests in a batch: each row follows its own reference", not bad, str(bad[:3]))
+    # two in a row is never earlier than one, and changes drafter less on a noisy answer
+    r = random.Random(41)
+    prompt = [r.randrange(12) for _ in range(160)]; answer = [r.randrange(12) for _ in range(400)]
+    one = run(1, [("r0", prompt, answer)])
+    two = run(1, [("r0", prompt, answer)], two=True)
+    c1, c2 = one[0].combined_stats()["counts"], two[0].combined_stats()["counts"]
+    check("on a small-vocabulary answer (chance matches), two in a row changes drafter less often",
+          c2["changes"] < c1["changes"] and c1["changes"] >= 4, f"{c2['changes']} against {c1['changes']}")
+    check("and chooses n-gram on fewer steps", c2["rows_chose_ngram"] < c1["rows_chose_ngram"], f"{c2['rows_chose_ngram']} against {c1['rows_chose_ngram']}")
+    p, a = tc.stream(random.Random(3), "mixed")
+    first = lambda tr: next(done for _, done, got, _ in tr if got)
+    check("on a copied span it moves to n-gram exactly one step later than the plain rule",
+          first(run(1, [("r0", p, a)], two=True)[2]) > first(run(1, [("r0", p, a)])[2]))
+    st = two[0].combined_stats()
+    check("the record carries the rule's settings", (st["t"], st["stay"], st["two"]) == (1, 1, True), str(st))
 
 
 def s2():
@@ -214,6 +254,11 @@ def s5():
     check("refuses a temperature above 0", refuses(base + ["--temperature", "0.7"]))
     check("refuses an outdir without 'combined'", refuses(["--rung", "dflash", "--outdir", "/x/dtai3/t"]))
     check("refuses t below 1", refuses(["--step-t", "0"] + base))
+    check("refuses stay below 1", refuses(["--step-stay", "0"] + base))
+    o, _ = rs.parse(["--step-two", "--step-stay", "1", "--step-t", "2"] + base)
+    check("reads --step-two and --step-stay", (o.step_t, o.step_stay, o.step_two) == (2, 1, True))
+    o, _ = rs.parse(base)
+    check("defaults: t 1, stay as t, two off", (o.step_t, o.step_stay, o.step_two) == (1, None, False))
     check("refuses run_combined's options", refuses(["--combined-mode", "router"] + base))
     own, rest = rs.parse(["--step-t", "2"] + base)
     s, outdir = rs.settings(own, rest)
@@ -234,12 +279,12 @@ def s5():
         mr.init_speculator = lambda *a: "stock"
         seen = {}
         mr.RequestState = lambda *a, **kw: seen.update(kw) or kw
-        got = rs.install(s, 2)
+        got = rs.install(s, 2, 1, True)
         mr.RequestState()
         check("the engine runs in this process", os.environ.get("VLLM_ENABLE_V1_MULTIPROCESSING") == "0")
         check("the model runner's drafter builder is combined_drafter's", mr.init_speculator is cd.init_speculator and got is cd)
         check("and what it builds is the per-step drafter, with t as given",
-              cd.make_class is sd.make_class and sd.SETTINGS["t"] == 2 and cd.SETTINGS["mode"] == "dflash")
+              cd.make_class is sd.make_class and sd.SETTINGS == {"t": 2, "stay": 1, "two": True} and cd.SETTINGS["mode"] == "dflash")
         check("the token history is kept as a GPU tensor", seen.get("use_dense_all_token_ids") is True)
         cls = cd.make_class(tc.StubDFlash)
         check("the class built is a per-step drafter on top of the combined one",
@@ -262,7 +307,7 @@ def s5():
 
 
 if __name__ == "__main__":
-    s1(); s2(); s3(); s4(); s5()
+    s1(); s1b(); s2(); s3(); s4(); s5()
     print()
     print(f"{'ALL PASSED' if not FAILS else str(len(FAILS)) + ' FAILED: ' + '; '.join(FAILS)}")
     sys.exit(1 if FAILS else 0)

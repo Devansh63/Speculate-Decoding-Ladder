@@ -70,6 +70,34 @@ directory overwrites the first.
 
 ---
 
+## 5 Dec 2026 (afternoon): the two-in-a-row rule added to the per-step drafter and to dtai6s; not submitted
+
+**Why.** `analysis/drafter-designs/rule_variants.csv` (c215027): moving to
+n-gram only after two drafts in a row had a token confirmed saves 7.59% against
+7.19% for the plain rule (f 1), changes drafter 27.2 times per 1,000 tokens
+against 54.9, and is +0.17% on DFlash-friendly workloads where the plain rule
+is -1.06%. Rerun here, `rule_variants.py` gives the committed CSV exactly. Its
+header says the five rules were compared on all prompts, not held out.
+
+**Changed.** These files were written this morning (afd30a2) and no job has
+run from them, so they are extended in place; defaults are what afd30a2 did.
+
+- `code/step_drafter.py`, `run_step.py`: the general rule of
+  `rule_variants.py`. `--step-t` (confirmed tokens to move to n-gram),
+  `--step-stay` (to stay; default the same as t), `--step-two` (two drafts in a
+  row). With no option the behaviour is unchanged.
+- `code/dtai6s_job.sh`, `submit_dtai6s.sh`: a second arm, `step2`
+  (`--step-two`), in its own directory `..._combined_step2_p<piece>`. Default
+  arms are now `off ng pass step step2`.
+- `code/dtai6s_check.py`: reads both arms, checks each record's settings
+  against its arm, and compares step2 with step.
+
+**Tested offline only.** `test_step_drafter.py` 45 checks (each rule variant
+against a scalar reference step by step; two in a row changes drafter less on
+chance matches and moves one step later on a copied span). `test_dtai6s.sh` 41
+checks. `test_combined_drafter.py` and `test_dtai6.sh` still pass. Nothing ran
+on a GPU.
+
 ## 5 Dec 2026 (later): the per-step rule written as a drafter mode, with its GPU job (dtai6s); not submitted
 
 **Why.** `analysis/drafter-designs` simulates a rule that chooses the drafter
