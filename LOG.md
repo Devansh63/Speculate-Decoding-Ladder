@@ -70,6 +70,26 @@ directory overwrites the first.
 
 ---
 
+## 8 Dec 2026: correction to the 6 Dec entry, scan cost in milliseconds
+
+The 6 Dec entry below says the n-gram scan makes DFlash steps 14.2% and 15.9%
+slower "(1.57 and 1.36 ms a step)". The percentages are right. The
+milliseconds are not the scan cost. Both come from one line of
+`code/dtai6_check.py` on codeedit 8K (job 3729767, piece fmce8), which prints
+the sync fraction: 1.36 ms is the extra time per n-gram step and 1.57 ms is
+DFlash's own extra time per step. Neither is a scan figure, and neither is
+from qa.
+
+The scan cost in milliseconds is the gap between cdf and pass in the same
+check's ms-per-step table (arithmetic on that table, not printed by the
+check): 8.72 less 7.58 is 1.14 ms on codeedit 8K, and 8.46 less 7.29 is
+1.17 ms on qa 2K (job 3729768, piece fmqa2). One run per arm, 30 prompts each.
+
+Nothing else in the 6 Dec entry changes. The poster and the figures do not
+quote the millisecond figures.
+
+---
+
 ## 6 Dec 2026: dtai6 and dtai5 finished; router retrained at the measured cost; figures and poster draft
 
 Jobs 3729767 (dtai6, codeedit 8K, piece fmce8), 3729768 (dtai6, qa 2K, piece
