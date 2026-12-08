@@ -1,0 +1,325 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{cite}
+\usepackage{url}
+\graphicspath{{../figures/}}
+\newcommand{\x}{$\times$}
+
+\begin{document}
+
+\title{The Speculation Ladder: Choosing Between Two Kinds of Drafter Inside a Serving Engine}
+
+\author{\IEEEauthorblockN{Devansh Agrawal \qquad Sahil Sashi}
+\IEEEauthorblockA{University of Illinois Urbana-Champaign\\
+CS 598: Hardware and Software for AI, Fall 2026}}
+
+\maketitle
+
+\begin{abstract}
+Speculative decoding speeds up a language model without changing its output,
+but serving engines make the operator pick one drafter at launch. We measure
+two drafters of opposite cost structure, a prompt-lookup n-gram drafter and
+the DFlash learned drafter, on Qwen3-8B in vLLM across nine workloads and four
+prompt lengths (2,729 prompts, GH200). No single drafter wins: DFlash leads on
+short prompts and new text, n-gram leads once the answer copies the prompt,
+and the crossover moves from 2K to beyond 32K tokens with the task. Choosing
+the faster lossless drafter per prompt, with hindsight, would cut decode time
+by 10.5\% against DFlash everywhere. We then build both drafters into one
+vLLM speculator with a router that reads only accepted lengths. Run live, it
+writes the same tokens as plain decoding on all 300 outputs, cuts decode time
+by 46\% against DFlash on code edits, and loses 14.5\% on question answering
+because the n-gram scan runs every step. In simulation at the measured
+switching cost the router recovers 4.3\% of a 7.4\% ceiling. The gap between
+ceiling and result is engine overhead, which we measure and name.
+\end{abstract}
+
+\section{Introduction}
+
+A large language model writes one token per forward pass, and at small batch
+sizes that pass is limited by memory traffic, not arithmetic. Verifying
+several guessed tokens in one pass costs little more than verifying one.
+Speculative decoding~\cite{leviathan} uses this: a cheap \emph{drafter}
+proposes $k$ tokens, the \emph{target} model checks them in a single pass,
+and the longest correct prefix is kept. With greedy decoding the output is
+identical to plain decoding, so the method is lossless.
+
+Drafters differ in kind. An n-gram lookup drafter~\cite{pld} finds the last
+few tokens earlier in the context and copies what followed. It has no model
+and almost no cost, and it is right only when the answer repeats the prompt.
+DFlash~\cite{dflash} is a small learned model that reads the target's hidden
+states and predicts a block of tokens at once. It is right more often on new
+text, and it costs a forward pass per step that grows with context.
+
+vLLM~\cite{vllm} and SGLang take one speculative method at launch and keep it
+for every request. A server that hosts a coding assistant and a chat
+assistant is then wrong for part of its traffic. Our question is how much a
+serving engine would gain by choosing between two kinds of drafter, and what
+the choice costs when it is built into the engine.
+
+We make three contributions. (1)~A measured map of which drafter is faster
+across nine workloads and four prompt lengths, restricted to configurations
+that keep the output unchanged. (2)~An estimate of the gain available to a
+router, per prompt and per 32-token window, with honest held-out tests.
+(3)~A combined drafter that runs inside unmodified vLLM, measured live, with
+the two overheads that separate the simulated gain from the realised one.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.66\textwidth]{fig1_crossover.pdf}
+\caption{Measured decode speedup over no speculation at batch size 1, by
+workload and prompt length. Each cell names the faster drafter first. DFlash
+is $k=7$; n-gram is the better of $k=5$ and $k=11$. Source: dtai3 jobs, 272
+job pieces.}
+\label{fig:map}
+\end{figure*}
+
+\section{Background and Cost Model}
+
+Let $\tau$ be the mean number of draft tokens accepted per step, so each step
+emits $\tau+1$ tokens. Let $R$ be the cost of one speculative step relative
+to one plain step. The decode speedup is
+\begin{equation}
+S = \frac{\tau + 1}{R}.
+\end{equation}
+The two drafters sit at opposite corners of this ratio. For n-gram lookup we
+measure $R$ between 1.02 and 1.05 at batch size 1, so any accepted token is
+profit, but $\tau$ is near zero on new text. For DFlash at draft length 7 we
+measure $R$ between 1.21 and 1.29, and $R$ rises with context length because
+the drafter attends over the target's hidden states. A step that accepts
+nothing is then a loss. Load matters as well: as more requests share a batch
+the target pass becomes compute-bound and the extra verified tokens stop
+being cheap.
+
+\section{Experimental Setup}
+
+\textbf{System.} Qwen3-8B~\cite{qwen3} as target with the published DFlash
+drafter for that model, in vLLM 0.33.0 on one NVIDIA GH200 node (NCSA
+DeltaAI). Early runs used A40 and A100 nodes on NCSA Delta. Decoding is
+greedy, prompts use the chat template, and timing covers the decode phase
+only unless stated.
+
+\textbf{Arms.} No speculation, n-gram with $k=5$ and $k=11$, and DFlash with
+$k=7$ and $k=15$.
+
+\textbf{Workloads.} 2,729 prompts in 25 files. Nine main workloads supply
+1,507: question answering on LongBench~v2~\cite{longbench}, quote-style
+retrieval answers, code completion, code edits from
+InstructCoder~\cite{instructcoder}, SWE-agent traces~\cite{sweagent},
+multi-document QA, summarisation, few-shot classification and
+WildChat~\cite{wildchat} conversations. Each is cut to 2K, 8K, 16K and 32K
+tokens of context where the source allows. The rest are checks: six
+Spec-Bench~\cite{specbench} categories, three kinds of padding, and synthetic
+twins of real prompts.
+
+\textbf{Losslessness as a gate.} We count a prompt only where the arm wrote
+exactly the tokens plain decoding wrote. n-gram $k=5$, n-gram $k=11$ and
+DFlash $k=7$ pass on 98.1\%, 98.0\% and 98.1\% of prompts. DFlash $k=15$
+passes on 48.5\%, so we drop it, although it would have been 11.4\% faster
+than $k=7$. All three surviving arms agree with plain decoding on 2,658
+prompts, which is the set used for router estimates.
+
+\section{Which Drafter Wins}
+
+Fig.~\ref{fig:map} is the main measurement. DFlash's speedup falls with
+context in every workload: on QA from 2.69\x{} at 2K to 1.39\x{} at 32K.
+n-gram holds or rises wherever the answer copies the prompt: on agent traces
+from 2.23\x{} at 8K to 5.33\x{} at 32K. The crossover therefore depends on
+the task. It is at or below 2K for code edits, 8K for multi-document QA, 16K
+for agent traces, 32K for code completion and quoted retrieval, a tie at 32K
+for QA, and absent for summarisation, few-shot and chat. Multi-document QA
+shows the downside of a fixed choice: DFlash runs at 0.80\x{}, slower than no
+speculation, at 32K.
+
+The instruction alone can move the winner. On the same retrieved documents,
+n-gram is faster on 50\% of prompts when asked to extract, 23\% when asked to
+quote, and 4\% when asked to explain.
+
+\textbf{Load.} On QA at 2K, measured as throughput, DFlash $k=7$ gives
+2.36\x{} with 4 requests in flight and 1.60\x{} with 32. n-gram $k=5$ goes
+from 1.27\x{} to 1.06\x{} (Fig.~\ref{fig:load}). Speculation pays less as the batch
+fills, which fits the cost model.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\columnwidth]{fig3_load.pdf}
+\caption{Measured throughput against no speculation as the batch fills, QA
+at 2K context. Throughput includes prefill.}
+\label{fig:load}
+\end{figure}
+
+\textbf{Format matters.} Our first runs fed raw text and capped answers at
+256 tokens. They showed DFlash at 0.83\x{} and n-gram at 1.08\x{} on QA at
+32K on an A40. With the chat template and natural stopping the same cell is a
+tie at 1.39\x{}. Raw format overstated n-gram, and we report chat-format
+numbers only.
+
+\section{How Much a Router Could Gain}
+
+All numbers in this section are simulated from measured per-prompt and
+per-step logs; none is a live run.
+
+\textbf{Per prompt.} Picking the fastest lossless arm for each prompt with
+hindsight is 10.5\% faster than DFlash $k=7$ everywhere. This is a ceiling.
+A lookup on workload and prompt length, cross-validated by source document,
+reaches 7.0\% (66\% of the ceiling), and adding the request type reaches
+8.4\% (80\%). A learned request-level router saves 46\% on code edits and
+34\% on agent traces, and nothing on chat. These need the workload label, which a server does not have.
+On a task family held out of training, request-level routers save 0.1 to
+1.1\%: the label does not transfer.
+
+\textbf{Per window.} Acceptance in the next step follows acceptance in the
+previous step (Spearman $+0.77$ for n-gram, $+0.31$ for DFlash) more than it
+follows the target's confidence ($+0.22$, $+0.13$). A router can therefore
+watch accepted lengths and switch every 32 answer tokens, with no label and
+no model. Switching has a price: DFlash needs the target's hidden states from
+every step, so it must keep storing context while n-gram drafts. We measured
+that price live at 0.86 and 0.97 of a DFlash drafting pass
+(Section~\ref{sec:live}) and retrained at 0.9.
+
+Fig.~\ref{fig:router} shows the result on 2,319 prompts held out by
+document. At the measured cost a trained router saves 4.3\% of decode time
+against always using DFlash (95\% interval 2.7 to 5.9), a one-threshold rule
+saves 2.6\%, and the hindsight ceiling is 7.4\%. Held out by task family the
+trained router saves 3.2\%. If keeping DFlash ready were free the three
+figures would be 6.6\%, 4.2\% and 9.9\%. The gain sits in the copy-heavy workloads; chat and QA
+give it almost nothing to switch on.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{fig2_router.pdf}
+\caption{Simulated decode time saved against always using DFlash $k=7$, at
+three costs of keeping DFlash ready. Grey bars are hindsight ceilings, not
+results. Bars show 95\% intervals.}
+\label{fig:router}
+\end{figure}
+
+\section{A Combined Drafter in vLLM}
+\label{sec:live}
+
+\textbf{Design.} vLLM 0.33.0 builds one speculator and asks it for one draft
+length per step for the whole batch. We wrap both drafters in a single
+speculator object and leave vLLM's files unedited (Fig.~\ref{fig:design}).
+Each request starts on DFlash. Every 32 answer tokens the router compares the
+n-gram drafter's accepted length per draft with a threshold of 2.75 and
+assigns the next window. When n-gram drafts, DFlash takes its existing
+zero-token path: it stores the step's hidden states and skips drafting. The
+n-gram scan runs on every step so that its acceptance can be scored even
+while DFlash drafts. The routing decision is a CPU branch fed by a
+non-blocking copy, so it lands one or two steps late and never stalls the
+GPU.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.80\columnwidth]{fig4_combined.pdf}
+\caption{The combined drafter. Both drafters live in one vLLM speculator; a
+window router assigns one of them per request every 32 answer tokens.}
+\label{fig:design}
+\end{figure}
+
+\textbf{Live result.} Table~\ref{tab:live} gives decode time for 30 prompts
+per workload, one run per arm. Every arm wrote the tokens of plain decoding
+on 30 of 30 prompts in both workloads, 300 speculative outputs in all. On code
+edits at 8K the router takes 20.73~s against 38.48~s for DFlash, 46.1\% less
+(95\% interval 30.6 to 54.7), and is 11.6\% slower than stock n-gram. On QA
+at 2K it takes 42.42~s against 37.03~s, 14.5\% more (10.3 to 19.0). Summed
+over both workloads the router needs 63.15~s, which is 16.4\% less than
+always DFlash and 32.7\% less than always n-gram. No fixed choice is good on
+both.
+
+\begin{table}[t]
+\caption{Live decode seconds in vLLM, 30 prompts per workload (measured, one
+run per arm). Speedup over no speculation in brackets.}
+\label{tab:live}
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Arm & Code edits 8K & QA 2K & Sum \\
+\midrule
+No speculation & 77.65 (1.00) & 99.00 (1.00) & 176.65 \\
+Stock n-gram & \textbf{18.57} (4.18) & 75.29 (1.31) & 93.86 \\
+Stock DFlash $k=7$ & 38.48 (2.02) & \textbf{37.03} (2.67) & 75.51 \\
+Combined, forced DFlash & 44.28 (1.75) & 43.00 (2.30) & 87.28 \\
+Combined, forced n-gram & 22.43 (3.46) & 91.94 (1.08) & 114.37 \\
+Combined, router & 20.73 (3.74) & 42.42 (2.33) & \textbf{63.15} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Where the loss comes from.} The forced arms isolate the overhead. The
+combined drafter forced to DFlash accepts the same lengths as stock DFlash
+step for step, yet runs 14.2\% and 15.9\% slower per step: 1.14 and 1.17~ms
+that the n-gram scan and its scoring add to every step. On QA the router is
+slightly faster than the forced-DFlash arm (42.42 against 43.00~s), so its
+choices were sound and the whole loss is the scan. The second overhead is the
+context DFlash stores while idle, 0.86 of a drafting pass on code edits and
+0.97 on QA, so an n-gram window in the combined drafter costs almost a full
+DFlash step. The simulation in Fig.~\ref{fig:router} charges the second
+overhead but not the first. Net of a 14 to 16\% scan cost, the router as
+built would lose to always using DFlash on a general mix; it wins where
+copying is common.
+
+\section{Related Work}
+
+Leviathan et al.~\cite{leviathan} introduced lossless speculative decoding.
+SuffixDecoding~\cite{suffix} extends lookup drafting with suffix trees and
+ships as a vLLM plug-in. SmartSpec~\cite{smartspec} adapts draft length to
+load for one drafter. Liu et al.~\cite{illusion} benchmark speculation in
+vLLM, find that n-gram beats learned drafters on code edits, and report that
+an oracle over methods would gain up to 2.2\x{} over the best fixed one; they
+do not vary context length or build the selector.
+BanditSpec~\cite{banditspec} selects among drafters of several kinds with a
+bandit, at batch size 1 with truncated prompts. WhiFlash~\cite{whiflash}
+switches per step between EAGLE-3 and DFlash from the target's hidden state
+and reports about 9 to 10\% over DFlash, in a research framework at batch
+size 1. Our work differs in pairing a model-free drafter with a learned one
+across context lengths, inside a serving engine, and in reporting the engine
+overheads that the offline estimates omit.
+
+\section{Limitations}
+
+The live test is one run per arm on 30 prompts from each of two workloads at
+batch size 1; it is a demonstration, not a benchmark. One target model, one
+learned drafter and one GPU type underlie the map. The router estimates are
+simulations and exclude the scan cost. About 2\% of prompts fail the
+losslessness gate even for the retained arms, and we have not found the
+cause. Mixed batches matter: vLLM takes one draft length per step, so one
+request on DFlash sets the cost for the batch. A resume test on QA showed
+plain decoding itself leaving a stored answer on some prompts, which we could
+not explain and which limits what our replay tests can claim there.
+
+\section{Conclusion}
+
+No single drafter wins across workloads and context lengths, and the
+crossover is set by how much the answer copies the prompt. Choosing per
+prompt is worth 10.5\% against the best general fixed choice as a ceiling. A
+router that reads only accepted lengths is simple enough to run inside
+unmodified vLLM, stays lossless, and beats both fixed drafters on a code-edit
+and QA mix by 16\% and 33\%. It does not yet pay on a general mix, for two
+measured reasons: the n-gram scan costs about 1.1 to 1.2~ms on every step,
+and keeping DFlash ready costs most of a drafting pass. The next steps are
+to scan only when n-gram is likely to draft, to move the scan to the GPU
+(vLLM 0.34.0 adds this for suffix decoding), and to repeat the live test
+under load.
+
+\begin{thebibliography}{00}
+\bibitem{leviathan} Y. Leviathan, M. Kalman, and Y. Matias, ``Fast inference from transformers via speculative decoding,'' in \emph{Proc. ICML}, 2023.
+\bibitem{pld} A. Saxena, ``Prompt lookup decoding,'' 2023. [Online]. Available: \url{https://github.com/apoorvumang/prompt-lookup-decoding}
+\bibitem{dflash} J. Chen, Y. Liang, and Z. Liu, ``DFlash: Block diffusion for flash speculative decoding,'' arXiv:2602.06036, in \emph{Proc. ICML}, 2026.
+\bibitem{vllm} W. Kwon \emph{et al.}, ``Efficient memory management for large language model serving with PagedAttention,'' in \emph{Proc. SOSP}, 2023.
+\bibitem{qwen3} Qwen Team, ``Qwen3 technical report,'' arXiv:2505.09388, 2025.
+\bibitem{longbench} Y. Bai \emph{et al.}, ``LongBench v2: Towards deeper understanding and reasoning on realistic long-context multitasks,'' arXiv:2412.15204, 2024.
+\bibitem{instructcoder} K. Li \emph{et al.}, ``InstructCoder: Instruction tuning large language models for code editing,'' arXiv:2310.20329, 2023.
+\bibitem{sweagent} J. Yang \emph{et al.}, ``SWE-agent: Agent-computer interfaces enable automated software engineering,'' in \emph{Proc. NeurIPS}, 2024.
+\bibitem{wildchat} W. Zhao \emph{et al.}, ``WildChat: 1M ChatGPT interaction logs in the wild,'' in \emph{Proc. ICLR}, 2024.
+\bibitem{specbench} H. Xia \emph{et al.}, ``Unlocking efficiency in large language model inference: A comprehensive survey of speculative decoding,'' in \emph{Findings of ACL}, 2024.
+\bibitem{suffix} G. Oliaro \emph{et al.}, ``SuffixDecoding: Extreme speculative decoding for emerging AI applications,'' arXiv:2411.04975, in \emph{Proc. NeurIPS}, 2025.
+\bibitem{smartspec} X. Liu \emph{et al.}, ``Optimizing speculative decoding for serving large language models using goodput,'' arXiv:2406.14066, 2024.
+\bibitem{illusion} X. Liu, J. Yu, J. Park, I. Stoica, and A. Cheung, ``Speculative decoding: Performance or illusion?'' arXiv:2601.11580, in \emph{Proc. MLSys}, 2026.
+\bibitem{banditspec} Y. Hou \emph{et al.}, ``BanditSpec: Adaptive speculative decoding via bandit algorithms,'' arXiv:2505.15141, in \emph{Proc. ICML}, 2025.
+\bibitem{whiflash} Y. D. Kwon, M. Williams, R. Li, A. Kouris, and S. I. Venieris, ``WhiFlash: Accelerating speculative decoding with token-level cross-paradigm routing,'' arXiv:2606.07710, accepted at EMNLP, 2026.
+\end{thebibliography}
+
+\end{document}
