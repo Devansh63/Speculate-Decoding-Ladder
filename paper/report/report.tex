@@ -25,20 +25,23 @@ Urbana, IL, USA}}
 \maketitle
 
 \begin{abstract}
-Speculative decoding speeds up a language model without changing its output,
-but serving engines make the operator pick one drafter at launch. We measure
-two drafters of opposite cost structure, a prompt-lookup n-gram drafter and
-the DFlash learned drafter, on Qwen3-8B in vLLM across nine workloads and four
-prompt lengths (2,729 prompts, GH200). No single drafter wins: DFlash leads on
-short prompts and new text, n-gram leads once the answer copies the prompt,
-and the crossover moves from 2K to beyond 32K tokens with the task. Choosing
-the faster lossless drafter per prompt, with hindsight, would cut decode time
-by 10.5\% against DFlash everywhere. We then build both drafters into one
-vLLM speculator with a router that reads only accepted lengths. Run live, it
-writes the same tokens as plain decoding on all 300 outputs, cuts decode time
-by 46\% against DFlash on code edits, and loses 14.5\% on question answering
-because the n-gram scan runs every step. In simulation at the measured
-switching cost the router recovers 4.3\% of a 7.4\% ceiling.
+Speculative decoding speeds up a language model and is designed to leave its
+output unchanged, but stock vLLM and SGLang take one drafter at launch and
+use it for every request. We measure two drafters with very different costs,
+a prompt-lookup n-gram drafter and the learned DFlash drafter, on Qwen3-8B in
+vLLM 0.33 on a GH200, over nine workloads and four prompt lengths (1,507
+prompts; 2,729 with checks). No single drafter wins everywhere: DFlash leads
+on short prompts and new text, n-gram once the answer copies the prompt, and
+the crossover moves from 2K to beyond 32K tokens with the task. We put both
+drafters in one custom speculator inside vLLM, where a one-threshold rule
+picks the drafter every 32 answer tokens from n-gram's recent accepted
+length. Measured on the GPU (two workloads, 30 prompts each, one run), the
+rule matched plain decoding on all 60 outputs and took 46\% less decode time
+than always using DFlash with 7-token drafts on code edits, but 14.5\% more
+on question answering; our drafter adds 1.1 to 1.3~ms to every step. In
+simulation, which leaves that overhead out, the rule saves 2.6\% and a
+trained router that also reads prompt length saves 4.3\%, against a hindsight
+ceiling of 7.4\%.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -48,20 +51,21 @@ speculative decoding, LLM serving, vLLM, drafter selection, inference systems
 \section{Problem and Motivation}
 
 A large language model writes one token per forward pass, and at small batch
-sizes that pass is limited by memory traffic, not arithmetic. Verifying
+sizes that pass is memory-bound rather than compute-bound. Verifying
 several guessed tokens in one pass costs little more than verifying one.
 Speculative decoding~\cite{leviathan,chen2023,survey} uses this: a cheap \emph{drafter}
 proposes $k$ tokens, the \emph{target} model checks them in a single pass,
-and the longest correct prefix is kept. With greedy decoding the output is unchanged, so the method is lossless.
+and the longest correct prefix is kept. With greedy decoding the target keeps only tokens it would have written
+itself, so the output cannot change.
 
 Drafters differ in kind. An n-gram lookup drafter~\cite{pld,llma} finds the last
 few tokens earlier in the context and copies what followed. It has no model
 and almost no cost, and it is right only when the answer repeats the prompt.
 DFlash~\cite{dflash} is a small learned model that reads the target's hidden
 states and predicts a block of tokens at once. It is right more often on new
-text, and it costs a forward pass per step that grows with context.
+text, and it costs a forward pass on every step.
 
-The systems problem is that vLLM~\cite{vllm} and SGLang~\cite{sglang} take one speculative
+The systems problem is that stock vLLM~\cite{vllm} and SGLang~\cite{sglang,sglangsrc} take one speculative
 method at launch and keep it for every request. A server that hosts a coding
 assistant and a chat assistant is then wrong for part of its traffic, and a
 wrong drafter can be slower than no speculation at all. We ask how much a
@@ -81,44 +85,44 @@ one kind against the others as fixed choices.
 
 \textbf{Context length and load.} MagicDec~\cite{magicdec},
 TriForce~\cite{triforce}, LongSpec~\cite{longspec} and OWL~\cite{owl} show
-that learned drafters lose ground as context grows; OWL reports a learned
-drafter below break-even on long inputs. TurboSpec~\cite{turbospec},
+that learned drafters lose ground as context grows. TurboSpec~\cite{turbospec},
 AdaServe~\cite{adaserve}, AdaSpec~\cite{adaspec} and
 Nightjar~\cite{nightjar} tune draft length to load inside a serving system,
-always for one drafter. Yan et al.~\cite{dsd} note that conclusions may not
-carry across GPUs.
+always for one drafter~\cite{dsd}.
 
 \textbf{Choosing among drafters.} Liu et al.~\cite{illusion} benchmark
 speculation in vLLM, find that n-gram beats learned drafters on code edits,
 and report that an oracle over methods would gain up to 2.2\x{} over the
 best fixed one. They do not vary context length and do not build the
 selector. BanditSpec~\cite{banditspec}, Not-a-Bandit~\cite{hedgespec} and
-MetaSD~\cite{metasd} select among drafters online at batch size 1;
-SpecRouter~\cite{specrouter} routes along a chain of model sizes.
+MetaSD~\cite{metasd} select among drafters online at batch size
+1~\cite{specrouter}.
 WhiFlash~\cite{whiflash} switches per step between two learned drafters,
 EAGLE-3 and DFlash, from the target's hidden state and reports about 9 to
 10\% over DFlash in a research framework at batch size 1. Per-step choices
 between retrieval and a learned head use target entropy or hidden-state
-probes~\cite{respec,tocopy,taps,sam}. None of these runs inside a serving
-engine with both drafters loaded, and none reports what the engine charges
-for the choice.
+probes~\cite{respec,tocopy,taps,sam}. Arctic Inference~\cite{arctic} is the closest system: a vLLM plug-in that
+picks per step between suffix lookup and a learned speculator. It does not
+report what the choice costs or where each drafter wins. To our knowledge
+none of the above reports what the engine charges for the choice.
 
-\textbf{What we reuse.} The target model, the published DFlash drafter, the
+\textbf{Reused.} The target model, the published DFlash drafter, the
 stock vLLM n-gram and DFlash speculators, and public datasets. We reproduce
 the finding of~\cite{illusion} that n-gram wins on code edits.
 
-\textbf{What is new.} (1)~A map of the faster drafter over nine workloads
-and four context lengths, restricted to lossless configurations, which shows
-that the crossover point moves with the task. (2)~A router that needs no
-workload label and no extra model: it reads only accepted lengths. (3)~Both
-drafters in one speculator inside unmodified vLLM, verified token for token
-against plain decoding. (4)~A measurement of the two engine overheads that
-offline estimates of routing gain leave out. To our knowledge no prior work
+\textbf{Contributions.} (1)~A map of the faster drafter over nine workloads
+and four context lengths, restricted to prompts whose output matched plain decoding, which shows
+that the crossover point moves with the task. (2)~A one-threshold rule that needs no workload label and no extra model:
+it reads only n-gram's recent accepted length. A trained router that also
+reads prompt length and position in the answer is evaluated in simulation.
+(3)~Both drafters in one custom speculator inside vLLM without editing its
+source, verified token for token against plain decoding. (4)~A measurement of what the engine charges per step for holding two
+drafters, which offline estimates of routing gain leave out. To our knowledge no prior work
 reports the fourth.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.57\textwidth]{fig1_crossover.pdf}
+\includegraphics[width=0.48\textwidth]{fig1_crossover.pdf}
 \caption{Measured decode speedup over no speculation at batch size 1, by
 workload and prompt length. Each cell names the faster drafter first. DFlash
 is $k=7$; n-gram is the better of $k=5$ and $k=11$. Source: dtai3 jobs, 272
@@ -134,20 +138,20 @@ one speculative step relative to one plain step. The decode speedup is
 \begin{equation}
 S = \frac{\tau + 1}{R}.
 \end{equation}
-The two drafters sit at opposite corners of this ratio. For n-gram lookup we
+The two drafters are at opposite ends of this ratio. For n-gram lookup we
 measure $R$ between 1.02 and 1.05 at batch size 1, so any accepted token is
 profit, but $\tau$ is near zero on new text. For DFlash at $k=7$ we measure
-$R$ between 1.21 and 1.29, rising with context because the drafter attends
-over the target's hidden states.
+$R$ between 1.21 and 1.29, and it barely moves with context. What falls
+with context is its accepted length: on QA from 2.20 tokens a step at 2K to
+0.59 at 32K.
 
 \textbf{Observation 1: the winner depends on context length and task.}
 Fig.~\ref{fig:map} shows it. DFlash's speedup falls with context in every
 workload: on QA from 2.69\x{} at 2K to 1.39\x{} at 32K. n-gram holds or rises
 wherever the answer copies the prompt: on agent traces from 2.23\x{} at 8K to
-5.33\x{} at 32K. The crossover is at or below 2K for code edits, 8K for
-multi-document QA, 16K for agent traces, 32K for code completion and quoted
-retrieval, a tie at 32K for QA, and absent for summarisation, few-shot and
-chat. A fixed choice can lose outright: DFlash runs at 0.80\x{} on
+5.33\x{} at 32K. The crossover runs from 2K or below for code edits to 32K for code
+completion and quoted retrieval, and summarisation, few-shot and chat have
+none. A fixed choice can lose outright: DFlash runs at 0.80\x{} on
 multi-document QA at 32K.
 
 \textbf{Observation 2: the task label is not enough.} On the same retrieved
@@ -158,16 +162,19 @@ when asked to quote, and 4\% when asked to explain.
 in the next step follows acceptance in the previous step (Spearman $+0.77$
 for n-gram, $+0.31$ for DFlash) more than it follows the target's confidence
 ($+0.22$, $+0.13$). A router can therefore watch accepted lengths alone.
-This motivates the design.
 
 \section{Design}
 
 vLLM 0.33.0 builds one speculator and asks it for one draft length per step
-for the whole batch. We wrap both drafters in a single speculator object and
-leave vLLM's files unedited (Fig.~\ref{fig:design}). Each request starts on
-DFlash. Every 32 answer tokens the router compares the n-gram drafter's
-accepted length per draft with a threshold of 2.75 and assigns the next
-window. A trained classifier on the same signal is evaluated in simulation only.
+for the whole batch. We wrap both drafters in one custom speculator
+(Fig.~\ref{fig:design}). A launcher runs the engine in a single process and
+swaps our object in for vLLM's speculator at start-up; vLLM's files are not
+edited. vLLM's own plug-in point for custom proposers works only on the old
+model runner and passes no hidden states, so we could not use it. Each request starts on DFlash. Every 32 answer tokens a threshold
+rule compares the n-gram drafter's accepted length per draft with a fixed
+threshold of 2.75 and assigns the next window. Two gradient-boosted
+regressors that also read prompt length, position in the answer and DFlash's
+accepted length are evaluated in simulation only.
 
 Three engine details shape the cost. First, DFlash needs the target's hidden
 states from every step, and they exist only in the step that made them. When
@@ -181,9 +188,9 @@ can be separated from the router's choices.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.72\columnwidth]{fig4_combined.pdf}
+\includegraphics[width=0.56\columnwidth]{fig4_combined.pdf}
 \caption{The combined drafter. Both drafters live in one vLLM speculator; a
-window router assigns one of them per request every 32 answer tokens.}
+threshold rule assigns one of them per request every 32 answer tokens.}
 \label{fig:design}
 \end{figure}
 
@@ -191,42 +198,46 @@ window router assigns one of them per request every 32 answer tokens.}
 
 \textbf{Hardware and software.} One NVIDIA GH200 node (NCSA DeltaAI), vLLM
 0.33.0 on its Model Runner V2, built from source for aarch64. The main
-dataset is 272 job pieces of at most 30 minutes each, 31.5 GPU-hours in
-all.
+dataset is 272 job pieces of at most 30 minutes each, because only short jobs were
+being backfilled on the queue, 31.5 GPU-hours in all. The map was timed with vLLM's default background-process engine; the GPU
+test ran every arm in a single process, which the combined drafter needs.
 
 \textbf{Model and data.} Qwen3-8B~\cite{qwen3} with the published DFlash
-drafter. 2,729 prompts in 25 files. Nine main workloads supply 1,507:
+drafter. 2,729 prompts in 25 workloads (54 files). Nine main workloads supply 1,507:
 LongBench~v2 QA~\cite{longbench}, quote-style retrieval answers, code
-completion, InstructCoder code edits~\cite{instructcoder}, SWE-agent
-traces~\cite{sweagent}, multi-document QA, summarisation, few-shot
-classification and WildChat~\cite{wildchat}. The rest are checks: six
+completion and code edits built on LongBench code, SWE-agent
+traces~\cite{sweagent}, HotpotQA with its distractor documents,
+government-report summarisation, few-shot dialogue summarisation (SAMSum)
+and WildChat~\cite{wildchat} (2K and 8K only). The rest are checks: six
 Spec-Bench~\cite{survey} categories, three kinds of padding, and synthetic
 twins of real prompts.
 
-\textbf{Baselines.} No speculation; stock n-gram; stock DFlash $k=7$, which
-is the best fixed lossless choice overall and the baseline for every router
-number. For the router we also report hindsight ceilings, per prompt and per
-window, as upper bounds.
+\textbf{Baselines.} No speculation; stock n-gram; stock DFlash $k=7$, meaning
+the released drafter with no fine-tuning, which is the best fixed choice
+overall among the arms that match plain decoding and the baseline for every
+router number.
 
 \textbf{Metrics.} Primary: decode time, as speedup over no speculation or as
 percent saved against always DFlash. Secondary: accepted length per step,
-time per step, throughput including prefill for the load sweep, and the share
-of prompts whose output matches plain decoding.
+time per step, and throughput including prefill for the load sweep.
 
 \textbf{Controlled variables and sweeps.} Greedy decoding, chat template,
 natural stopping, batch size 1 unless stated. Sweeps: context length (2K, 8K,
 16K, 32K), draft length (n-gram 5 and 11; DFlash 7 and 15), requests in
-flight (4 to 32), and for the router the assumed switching cost (0, 0.5, 0.9
-and 1 drafting pass) and window size (8 and 32 tokens). Router estimates
+flight (4 to 32), and for the router the assumed cost of keeping DFlash ready (0, 0.5, 0.9
+and 1 times DFlash's extra time per step) and window size (8 and 32 tokens). Router estimates
 are held out by source document, and separately by task family. Intervals
-are 95\% bootstrap intervals over prompts. Timing is stable: the same
-prompt and arm timed in two runs differ by a median of 0.2\%, and the
-faster drafter family agrees on 99.8\% of 993 repeated prompts.
+are 95\% bootstrap intervals over prompts.
 
 \textbf{Correctness.} We count a prompt only where the arm wrote exactly the
 tokens plain decoding wrote. n-gram $k=5$, n-gram $k=11$ and DFlash $k=7$
-pass on 98.1\%, 98.0\% and 98.1\% of prompts; all three pass together on
-2,658 prompts. In the live test every arm is compared token for token with
+match plain decoding on 98.1\%, 98.0\% and 98.1\% of prompts, and all three
+together on 2,658 of 2,729. DFlash $k=15$ matched on 48.5\%, and on 100\% or
+26 to 64\% in repeat runs of the same pieces. We do not know the cause of
+either gap. Our opinion on $k=15$, which we did not test, is that the cause
+is in the environment and not the drafter: the repeats used the same pieces,
+drafter weights and attention backend under our two accounts, so we suspect
+state compiled per account for the longer verification pass. In the GPU test every arm is compared token for token with
 the no-speculation arm, and the forced modes are compared step for step with
 the stock drafters' accepted lengths. A separate resume test stops DFlash
 for 32, 128 or 512 tokens and restarts it, to check that an idle DFlash
@@ -236,58 +247,62 @@ recovers.
 
 \subsection{How much a router could gain (simulated)}
 
-These numbers replay measured per-prompt and per-step logs; none is a live
-run. Picking the fastest lossless arm per prompt with hindsight is 10.5\%
-faster than DFlash everywhere. A lookup on workload and prompt length,
-cross-validated by document, reaches 7.0\%, and adding the request type
-reaches 8.4\%. Both need a label the server does not have. The headroom is
-uneven. Against each workload's own best fixed arm, per-prompt choice is
-worth 21.8\% on code edits, 17.2\% on multi-document QA, 12.3\% on code
-completion and 10.7\% on agent traces and quoted retrieval, and at most
-1.5\% on QA, chat, summarisation and few-shot. Choosing per 32-token window
-instead of per prompt adds 3.8 points before switching costs.
+These numbers replay measured per-prompt and per-step logs; none is a GPU
+run. Picking the fastest matching arm per prompt with hindsight, among n-gram
+$k=5$, n-gram $k=11$ and DFlash $k=7$, takes 10.5\% less decode time than
+always using DFlash at $k=7$ (measured, 2,658 prompts). A lookup on workload and prompt length reaches 7.0\% cross-validated by
+document, but needs a label the server does not have. The headroom is
+uneven: against each workload's own best fixed arm, per-prompt choice is
+worth 21.8\% on code edits and at most 1.5\% on QA, chat, summarisation and
+few-shot. The window simulation is a separate comparison: two arms, replayed n-gram
+$k=7$ and DFlash $k=7$, on 2,319 prompts. With that cost set to zero, hindsight
+choice saves 7.1\% per request and 9.9\% per 32-token window.
 
-For the label-free window router, Fig.~\ref{fig:router} gives the result on
-2,319 prompts held out by document. Switching has a price, because DFlash
-must keep storing context while n-gram drafts. We measured that price live at
-0.86 and 0.97 of a drafting pass and retrained at 0.9. At that cost the
-trained router saves 4.3\% of decode time against always DFlash (interval
-2.7 to 5.9), the one-threshold rule saves 2.6\%, and the hindsight ceiling is
-7.4\%. Held out by task family the trained router saves 3.2\%. If keeping
+For the two label-free routers, Fig.~\ref{fig:router} gives the result on
+those prompts, held out by document. Keeping DFlash ready while n-gram drafts has a cost (the sync cost in the
+figure). We measured it on the GPU at 0.86 and 0.97 of DFlash's extra time
+per step and retrained at 0.9. At that cost the
+trained router saves 4.3\% of decode time against always using DFlash at
+$k=7$ (interval 2.7 to 5.9) and the threshold rule saves 2.6\% (1.1 to 4.2);
+the hindsight ceiling is 7.4\%. Held out by task family the trained router saves 3.2\%. If keeping
 DFlash ready were free the three figures would be 6.6\%, 4.2\% and 9.9\%, so
-about a third of the gain is lost to that one overhead. With 8-token windows
-the trained router saves 5.3\%.
+about a third of the gain is lost to that cost. 
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.80\columnwidth]{fig2_router.pdf}
+\includegraphics[width=0.66\columnwidth]{fig2_router.pdf}
 \caption{Simulated decode time saved against always using DFlash $k=7$, at
-three costs of keeping DFlash ready. Grey bars are hindsight ceilings, not
+three costs of keeping DFlash ready (a pass in the labels is DFlash's extra
+time per step). Grey bars are hindsight ceilings, not
 results. Bars show 95\% intervals.}
 \label{fig:router}
 \end{figure}
 
-\subsection{Live in vLLM (measured)}
+\subsection{On the GPU in vLLM (measured)}
 
 Table~\ref{tab:live} gives decode time for 30 prompts per workload, one run
 per arm. Every arm wrote the tokens of plain decoding on 30 of 30 prompts in
-both workloads, 300 speculative outputs in all. On code edits at 8K the
-router takes 20.73~s against 38.48~s for DFlash, 46.1\% less (interval 30.6
+both workloads, 300 speculative outputs in all, 60 of them from the
+threshold rule. On code edits at 8K the rule takes 20.73~s against 38.48~s
+for stock DFlash $k=7$, 46.1\% less (interval 30.6
 to 54.7), and is 11.6\% slower than stock n-gram. On QA at 2K it takes
-42.42~s against 37.03~s, 14.5\% more (10.3 to 19.0). Summed over both
-workloads the router needs 63.15~s, 16.4\% less than always DFlash and 32.7\%
-less than always n-gram. No fixed choice is good on both.
+42.42~s against 37.03~s, 14.5\% more (10.3 to 19.0). Its QA steps cost 7.54~ms against 7.29~ms, which
+by division is about 11\% more steps; we did not log the split, so we cannot
+say how much of the 14.5\% is the rule's choices and how much is per-step
+overhead. Summed over both workloads the rule needs 63.15~s, 16.4\% less than
+always using DFlash at $k=7$ and 32.7\% less than always n-gram.
 
-The step counts show why the router wins on code edits. Stock DFlash
+The step counts show why the rule wins on code edits. Stock DFlash
 accepts 1.51 tokens per step and needs 5,077 steps at 7.58~ms. Stock n-gram
-accepts 3.32 and needs 2,945 steps at 6.31~ms. The router accepts 3.86 per
+accepts 3.32 and needs 2,945 steps at 6.31~ms. The rule accepts 3.86 per
 step, more than either, and needs 2,625 steps, because it uses DFlash on the
-stretches where n-gram finds nothing to copy. Its steps cost 7.90~ms, which
-is where the 11.6\% against stock n-gram goes.
+stretches where n-gram finds nothing to copy.
 
 \begin{table}[t]
-\caption{Live decode seconds in vLLM, 30 prompts per workload (measured, one
-run per arm). Speedup over no speculation in brackets.}
+\caption{Decode seconds on the GPU in vLLM, 30 prompts per workload (measured, one
+run per arm). Speedup over no speculation in brackets. The router row is
+the threshold rule. Stock DFlash is the released drafter, run through our
+launcher in passthrough mode.}
 \label{tab:live}
 \centering
 \begin{tabular}{@{}lrrr@{}}
@@ -295,7 +310,7 @@ run per arm). Speedup over no speculation in brackets.}
 Arm & Code edits 8K & QA 2K & Sum \\
 \midrule
 No speculation & 77.65 (1.00) & 99.00 (1.00) & 176.65 \\
-Stock n-gram & \textbf{18.57} (4.18) & 75.29 (1.31) & 93.86 \\
+Stock n-gram $k=7$ & \textbf{18.57} (4.18) & 75.29 (1.31) & 93.86 \\
 Stock DFlash $k=7$ & 38.48 (2.02) & \textbf{37.03} (2.67) & 75.51 \\
 Combined, forced DFlash & 44.28 (1.75) & 43.00 (2.30) & 87.28 \\
 Combined, forced n-gram & 22.43 (3.46) & 91.94 (1.08) & 114.37 \\
@@ -304,19 +319,21 @@ Combined, router & 20.73 (3.74) & 42.42 (2.33) & \textbf{63.15} \\
 \end{tabular}
 \end{table}
 
-\subsection{Why: two overheads}
+\subsection{Where the time goes}
 
-The forced modes are the ablation. The combined drafter forced to DFlash
-accepts the same lengths as stock DFlash step for step, yet each step is
-14.2\% and 15.9\% slower: 1.14 and 1.17~ms that the n-gram scan and its
-scoring add. On QA the router is slightly faster than the forced-DFlash arm
-(42.42 against 43.00~s), so its choices were sound and the whole loss is the
-scan. The second overhead is the context DFlash stores while idle: 0.86 of a
-drafting pass on code edits and 0.97 on QA, so an n-gram window in the
-combined drafter costs almost a full DFlash step. This is why forced n-gram
-is slower than stock n-gram (22.43 against 18.57~s).
+The forced modes are the ablation. Forced to DFlash, the combined drafter
+accepts the same lengths as stock DFlash step for step, yet each step takes
+1.14 and 1.17~ms longer (15 to 16\%). Forced to n-gram it takes 1.31 and
+1.33~ms longer than stock n-gram. We did not profile either, so we report
+them as the cost of running the second drafter beside the first: on a DFlash
+step that is the n-gram lookup and scoring, and on an n-gram step it is
+DFlash's zero-token call. The n-gram-side cost is 0.86 and 0.97 of the whole
+gap between a DFlash step and a plain step, which is the figure the
+simulation charges. On QA the rule is slightly faster than the forced-DFlash arm
+(42.42 against 43.00~s), so it loses no more than the combined drafter costs
+with DFlash drafting every step. 
 
-Switching back is otherwise safe. In the resume test on agent traces and
+In the resume test on agent traces and
 code edits (91 usable requests), DFlash restarted after an idle stretch is
 within $-0.90$ to $+0.58$ plain steps of a DFlash that never stopped, so
 no warm-up is lost.
@@ -325,25 +342,23 @@ no warm-up is lost.
 
 On QA at 2K, DFlash $k=7$ gives 2.36\x{} throughput with 4 requests in
 flight and 1.60\x{} with 32; n-gram $k=5$ goes from 1.27\x{} to 1.06\x{}
-(Fig.~\ref{fig:load}). As the batch fills, the target pass becomes compute-bound and
-extra verified tokens stop being cheap.
+(Fig.~\ref{fig:load}).
 
 \subsection{Checks on the measurement}
 
 On Spec-Bench~\cite{survey}, whose prompts are short, DFlash is fastest on
 every prompt (1.90\x{} to 3.94\x{} against 1.01\x{} to 1.19\x{} for
-n-gram), which agrees with the 2K column of Fig.~\ref{fig:map}. Padding a
-prompt with real or model-written filler leaves the winner unchanged, but
-padding with one repeated sentence does not: on few-shot at 8K it cuts
-DFlash from 1.37\x{} to 1.13\x{}. Benchmarks that reach long contexts by repetition
-will mislead. Including prefill shrinks every gain: on
+n-gram). Padding a
+prompt with real or model-written filler leaves the speedups where they
+were, but one repeated sentence does not: on few-shot at 8K it cuts DFlash
+from 1.37\x{} to 1.13\x{}, and DFlash then wins 82\% of prompts, down from
+100\%. Including prefill shrinks every gain: on
 QA at 32K both drafters give about 1.25\x{} end to end against 1.39\x{}
-decode-only, and on multi-document QA at 8K prefill is 89\% of a plain
-request, so no drafter matters.
+decode-only.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.52\columnwidth]{fig3_load.pdf}
+\includegraphics[width=0.46\columnwidth]{fig3_load.pdf}
 \caption{Measured throughput against no speculation as the batch fills, QA
 at 2K context. Throughput includes prefill.}
 \label{fig:load}
@@ -352,45 +367,36 @@ at 2K context. Throughput includes prefill.}
 \section{Limitations and Negative Results}
 
 \textbf{The router does not pay on a general mix.} The simulation charges the
-idle-DFlash overhead but not the scan. Net of a 14 to 16\% scan cost, a
-simulated 4.3\% gain is a loss against always DFlash. The router wins only
-where copying is common.
+cost of keeping DFlash ready on n-gram steps but not the 1.1 to 1.2~ms the
+combined drafter adds to DFlash steps. Net of that 15 to 16\%, a
+simulated 4.3\% gain is a loss against always using DFlash at $k=7$. 
 
-\textbf{DFlash $k=15$ is not lossless.} It matched plain decoding on 48.5\%
-of prompts and was dropped, although it would have been 11.4\% faster than
-$k=7$. Repeat runs of the same pieces disagreed on the share, and we did not
-find the cause.
+\textbf{DFlash $k=15$ did not reliably match plain decoding} and was
+dropped, although it would have been 11.4\% faster than $k=7$.
 
 \textbf{Labels do not transfer.} On a task family held out of training,
 request-level routers save 0.1 to 1.1\%.
 
-\textbf{Our first result was a format artefact.} Raw-text prompts with
-answers capped at 256 tokens showed DFlash at 0.83\x{} and n-gram at 1.08\x{}
-on QA at 32K on an A40. With the chat template and natural stopping that cell
-is a tie at 1.39\x{}. Raw format overstated n-gram.
+\textbf{Our first result was a format artefact.} With raw-text prompts and
+answers capped at 256 tokens, n-gram was the fastest arm on 80\% of QA
+prompts at 32K. With the chat template and natural stopping, on the same
+GH200 and the same prompts, it was fastest on none.
 
-\textbf{Scope.} The live test is one run per arm, 30 prompts, two workloads,
-batch size 1: a demonstration with a correctness check, not a benchmark. One
-target, one learned drafter and one GPU type underlie the map. About 2\% of
-prompts fail the correctness gate even for the retained arms. vLLM takes one
-draft length per step, so in a mixed batch one request on DFlash sets the
-cost for all; we did not test this. A per-step variant of the router is
-written and tested offline; in simulation it saves 7.2\% held out by
-document (interval 5.6 to 8.9) at a full-pass switching cost, but it has no
-confirmed GPU result. The resume test on QA showed plain decoding itself
-leaving the stored answer on some prompts, which we could not explain.
+\textbf{Scope.} The GPU test is one run per arm, 30 prompts, two workloads,
+batch size 1, so it is a demonstration with a correctness check and should
+not be read as a benchmark. One
+target, one learned drafter and one GPU type underlie the map.  In a batch the DFlash drafting pass runs for every request or for none, so
+one request on DFlash makes all pay; we did not test this. 
 
 \section{Conclusion}
 
 No single drafter wins across workloads and context lengths; the crossover
-is set by how much the answer copies the prompt. A router that reads only
-accepted lengths runs inside unmodified vLLM, stays lossless, and beats both
+is set by how much the answer copies the prompt. A one-threshold rule on n-gram's accepted length runs inside vLLM without
+editing its source, matched plain decoding on every output, and beats both
 fixed drafters on a code-edit and QA mix by 16\% and 33\%. It does not yet
-pay on a general mix, for two measured reasons: the n-gram scan costs about
-1.1 to 1.2~ms on every step, and keeping DFlash ready costs most of a
-drafting pass. What a reader would not know from prior work is that these
-engine overheads, not the routing policy, decide whether mixing drafter
-kinds pays.
+pay on a general mix: the combined drafter adds 1.1 to 1.3~ms to every step, more than the routing gain we simulate. The part we did not
+expect is that the engine's per-step charges, and not the routing policy,
+decide whether mixing drafter kinds pays.
 
 \clearpage
 \bibliographystyle{IEEEtran}
@@ -409,7 +415,7 @@ drafter designs.
 environment and the aarch64 vLLM build; draft-length sweep scripts; the
 offline request-level and window routers and the exact n-gram replay; the
 vLLM source check; the combined drafter, its per-step mode and its tests;
-the resume test and live test jobs with their check scripts; router
+the resume test and GPU test jobs with their check scripts; router
 retraining at the measured cost; figures, poster and this report.
 
 \end{document}
