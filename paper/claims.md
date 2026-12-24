@@ -1388,3 +1388,18 @@ measurement.
 | At batch 1 DFlash beats n-gram exactly when its tau exceeds R(DFlash) / R(n-gram) = 1.22 times n-gram's | **Consistent with every cell measured:** ratio 2.15 / 2.15 / 2.18 at 2K (QA, code completion, summarization), 1.73 at 8K, 1.07 at 32K, and the winner matches each time | Any cell whose winner disagrees with its ratio |
 | Task type changes the size of the speedup but not the winner, at 2K | **Measured on two tasks.** DFlash 1.91x to 2.79x, lead 67 to 70% throughout, because both drafters' tau move together | A task that flips the winner at a fixed length; code editing (Berkeley's InstructCoder) is the likeliest |
 | Load raises the cost of a step, not its acceptance | **Measured at 2K.** DFlash k=15 tau 2.78 to 2.83 from 1 to 32 requests while effective R rises 1.28 to 2.89 | tau moving with concurrency outside run-to-run noise |
+
+## dtai7, registered 24 Dec 2026, before any dtai7 job ran
+
+Design: `notes/2026-12-24-dtai7-plan.md`. Scored by `analysis/dtai7/acceptance_study.py` (P1 to P6), `analysis/dtai7/cost_grid.py` (P7) and `analysis/dtai7/router_lengthload.py` (P8), whose criteria are these. All DFlash and n-gram arms are k 7; "tokens per step" is accepted draft tokens plus one per decode step; intervals are 95% bootstrap over questions, paired by question.
+
+| ID | Prediction | Passes if | A fail would mean |
+|---|---|---|---|
+| P1 | With the question and its gold paragraphs fixed and next to the answer (ladder, depth end), DFlash's tokens per step fall from 2K to 32K | The interval of (32K minus 2K) lies wholly below 0, in both instructions (explain, quote) | dtai3's drop came from content that changed with length, not from length |
+| P2 | The fall starts past the head's 3,072-token training length | At depth end, abs(3K minus 1K) is smaller than abs(6K minus 3K) (paired means), in both instructions | The training-length explanation is weakened |
+| P3 | Limiting the drafter's attention to the last 3,072 tokens recovers most of the loss when the answer source is within reach | At 32K, depth end, the window-3072 recovery ratio (windowed minus full, over 2K minus 32K) is 0.5 or more, in both instructions; no loss to recover counts as a fail | Attending over the long context is not what costs acceptance |
+| P4 | A window helps less when it cannot see the answer source | At 32K, window 1024 recovers less at depth start than at depth end (point estimates), in both instructions | The window's gain is not about access to the source |
+| P5 | n-gram does not care where the copied text sits | At 32K, the interval of n-gram's (start minus end) contains 0, or the difference is under 5% of the end value, in both instructions | Something in the prompt construction or harness, not the proposer, moves n-gram |
+| P6 | A window that covers prompt and answer changes nothing | Window 4096 at 1K and 2K: per-step acceptance identical to the plain head on at least 98% of prompts, pooled over the eight files | The copy changes more than its window; the window results cannot be read |
+| P7 | Load does not change acceptance (the measured 18 Nov claim, tested again at 2K to 32K) | In the cost grid, each drafter's tokens per step at 4 or more requests in flight is within 3% of batch 1 on the same prompts, in every cell | The router needs acceptance under load, not only at batch 1 |
+| P8 | Batch-1 acceptance plus the cost grid predicts the faster drafter under load | In every validation cell where n-gram's and DFlash's total decode times differ by more than 5%, the rule (DFlash if ln(tau_DFlash / tau_ngram) at batch 1 exceeds ln(cost_DFlash / cost_ngram) from the cost model at that length and load) names the faster one | The router needs load-specific measurements |

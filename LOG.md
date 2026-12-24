@@ -70,6 +70,47 @@ directory overwrites the first.
 
 ---
 
+## 24 Dec 2026: dtai7 job set written and tested offline; nothing submitted
+
+For the workshop paper: what moves DFlash's acceptance (length with content
+fixed, answer-passage depth, a drafter-window test) and a drafter choice keyed
+on length and load. Plan, steps and commands: `notes/2026-12-24-dtai7-plan.md`.
+Predictions P1 to P8 registered in `paper/claims.md` before any job.
+
+- **New files, nothing existing changed** (RULES section 6):
+  - `code/`: `build_dtai7_workloads.py`, `make_dflash_window.py`,
+    `dtai7_cell.sh` (router_cell.sh plus any `<n>K` bucket, `SAMPLE_T` and k 7
+    defaults), `dtai7_job.sh`, `dtai7_plan.py`, `submit_dtai7.sh`,
+    `push_dtai7.sh`, `dtai7_io.py`, `dtai7_check.py`, `ngram_replay_d7.py`,
+    `test_dtai7.sh`
+  - `analysis/dtai7/`: `common.py`, `acceptance_study.py`, `cost_grid.py`,
+    `router_lengthload.py`, `test_analysis.py`
+- **Read from the vLLM v0.33.0 source, not assumed.** The DFlash head takes a
+  sliding window from its own config (`qwen3_dflash.py` lines 96 to 156:
+  `dflash_config.use_swa` and `swa_window_size`), and the speculator handles a
+  windowed head (`dflash/speculator.py` lines 273 and 721). So the window test
+  is a copy of the head with one config change, no engine edit.
+  `make_dflash_window.py --verify` runs the installed vLLM's own resolver on it.
+- **Tests, offline only:**
+  - `bash code/test_dtai7.sh`: 81 pass with `QWEN_TOK` and `VLLM_DFLASH_SRC`
+    set (the real tokenizer and the real v0.33.0 `qwen3_dflash.py`); 69 pass
+    and 2 skip without them.
+  - `python3 analysis/dtai7/test_analysis.py`: 29 pass on synthetic results
+    built to pass P1 to P8, and P3 fails as it should on data built to fail it.
+  - The ladder builder, on the real tokenizer and HotpotQA: all 48 files
+    within 1 token of target, the same ids everywhere, filler nested on 52 of
+    52 questions.
+- **Dead end:** the temperature knob was first called `TEMP`, and the test
+  machine already had `TEMP=/tmp`, which the cell script then refused as a
+  temperature. Many systems set `TEMP` to a scratch directory, so it is
+  `SAMPLE_T` now, with a test that a `TEMP` in the environment is ignored.
+- **Cost (planner estimate):**
+  - About 30 GPU-hours expected for all steps, about 80 worst case.
+  - The floor from dtai3 (2.5 GPU-minutes per arm run, about 710 runs) agrees.
+  - It comes from Devansh's allocation.
+- **Not yet done:** `analysis/dtai7/README.md`; the dtai4 jobs of 3 Dec
+  (3717776 to 3717799) are still to be checked and pushed.
+
 ## 8 Dec 2026: correction to the 6 Dec entry, scan cost in milliseconds
 
 The 6 Dec entry below says the n-gram scan makes DFlash steps 14.2% and 15.9%
