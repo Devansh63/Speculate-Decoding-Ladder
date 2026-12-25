@@ -70,6 +70,25 @@ directory overwrites the first.
 
 ---
 
+## 25 Dec 2026: dtai7 finished on the code side; still nothing submitted
+
+- **The ladder builder no longer needs pyarrow.**
+  - vLLM does not depend on pyarrow, so the venv may lack it. Without it, `build_dtai7_workloads.py` reads HotpotQA's rows through Hugging Face's dataset viewer API (75 requests, cached as JSON). `--hotpot-via` picks the route.
+  - Both routes gave the same 48 ladder files byte for byte.
+  - Their hashes are in `code/dtai7_ladder.sha256`, so the DeltaAI build can be checked against the offline one (the command is in the plan note).
+- **New tests:**
+  - `code/test_build_dtai7.py` (19 checks, real tokenizer and HotpotQA, LongBench stand-ins), which the builder's docstring already named.
+  - `analysis/dtai7/README.md`.
+  - `--min-rows` on the builder, for tests.
+- **Test runs:**
+  - `test_dtai7.sh`: 83 pass with the real tokenizer and the real v0.33.0 DFlash source.
+  - `analysis/dtai7/test_analysis.py`: all pass.
+  - `test_dtai4.sh` (55) and `test_dtai3.sh` (47, 3 skipped) still pass: nothing earlier changed.
+- **Next, on DeltaAI:**
+  1. Build the workloads and check the hashes.
+  2. `bash code/test_dtai7.sh`.
+  3. `bash submit_dtai7.sh STEP=smoke GO=1`, then `dtai7_check.py`.
+
 ## 24 Dec 2026: dtai7 job set written and tested offline; nothing submitted
 
 For the workshop paper: what moves DFlash's acceptance (length with content

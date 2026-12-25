@@ -9,7 +9,9 @@ Run once on a DeltaAI login node (no GPU), after `source deltaai_env.sh`:
     "$LADDER_VENV/bin/python3" build_dtai7_workloads.py           # build
 
 It downloads what it needs from Hugging Face on the login node (HotpotQA's
-validation split, about 27 MB, pinned to a revision; LongBench data.zip and
+validation split, about 27 MB: the parquet file at a pinned revision when
+pyarrow is installed, else the same rows through Hugging Face's dataset
+viewer API, 75 requests; LongBench data.zip and
 LongBench-v2 data.json, which build_router_workloads.py already cached under
 $LADDER_ROOT/hf/datasets). A new file: build_router_workloads.py and
 build_task_workloads.py are unchanged (RULES section 6); this one imports
@@ -162,10 +164,57 @@ def para(title, text):
     return f"Title: {title}\n{text}"
 
 
+ROWS_API = ("https://datasets-server.huggingface.co/rows?dataset=hotpotqa%2Fhotpot_qa&config=distractor"
+            "&split=validation&offset={o}&length=100")
+
+
 def hotpot_records(path):
+    """The validation rows from the parquet file (needs pyarrow) or from a JSON
+    list of the same rows (what hotpot_rows_api caches)."""
+    if path.endswith(".json"):
+        return json.load(open(path, encoding="utf-8"))
     import pyarrow.parquet as pq
     t = pq.read_table(path, columns=["id", "question", "answer", "type", "level", "supporting_facts", "context"])
     return t.to_pylist()
+
+
+def hotpot_rows_api(cache_dir):
+    """The same rows without pyarrow, from Hugging Face's dataset viewer API,
+    100 at a time, cached as JSON. The API serves the dataset's current
+    revision, so the manifest records the rows' sha256; on the pinned revision
+    it gives the parquet route's rows exactly (checked 25 Dec 2026: the same
+    ladder files, byte for byte). Refuses truncated rows."""
+    import time
+    import urllib.request
+    p = os.path.join(cache_dir or ".", "hotpot_qa_distractor_validation.rows.json")
+    if os.path.isfile(p):
+        return p
+    out, total, o = [], None, 0
+    while total is None or o < total:
+        for attempt in range(6):
+            try:
+                with urllib.request.urlopen(ROWS_API.format(o=o), timeout=60) as f:
+                    d = json.load(f)
+                break
+            except Exception as e:  # noqa: BLE001  network errors of any kind: retry, then stop
+                if attempt == 5:
+                    sys.exit(f"the dataset viewer API failed at offset {o}: {e!r}; pass --hotpot <parquet or json>")
+                time.sleep(2 ** attempt)
+        total = d["num_rows_total"]
+        if not d["rows"]:
+            break
+        for r in d["rows"]:
+            if r.get("truncated_cells"):
+                sys.exit(f"row {r['row_idx']} came back truncated ({r['truncated_cells']}); use the parquet route")
+            out.append(r["row"])
+        o += len(d["rows"])
+    if len(out) != total:
+        sys.exit(f"the dataset viewer API gave {len(out)} rows of {total}")
+    os.makedirs(os.path.dirname(os.path.abspath(p)), exist_ok=True)
+    with open(p + ".part", "w", encoding="utf-8") as f:
+        json.dump(out, f)
+    os.replace(p + ".part", p)
+    return p
 
 
 def hotpot_items(recs):
@@ -394,10 +443,14 @@ def main():
     ap.add_argument("--tokenizer", help="default the pinned Qwen3-8B snapshot under $LADDER_HF")
     ap.add_argument("--zip", help="a local LongBench data.zip")
     ap.add_argument("--v2", help="a local LongBench-v2 data.json")
-    ap.add_argument("--hotpot", help="a local HotpotQA distractor validation parquet")
+    ap.add_argument("--hotpot", help="a local HotpotQA distractor validation parquet, or the JSON rows file")
+    ap.add_argument("--hotpot-via", choices=["auto", "parquet", "rows"], default="auto",
+                    help="parquet (pinned revision, needs pyarrow), rows (dataset viewer API, no pyarrow), "
+                         "auto: parquet if pyarrow imports, else rows")
     ap.add_argument("--cache", help="Hugging Face dataset cache (default $LADDER_ROOT/hf/datasets)")
     ap.add_argument("--only", default="ladder fam ext cg", help="groups to build: ladder fam ext cg")
     ap.add_argument("--rows", type=int, default=N_ROWS, help="rows per batch-1 file (measured + 2 warm-up)")
+    ap.add_argument("--min-rows", type=int, default=MIN_ROWS, help="write no file with fewer rows (tests use less)")
     ap.add_argument("--check", action="store_true", help="count and print; write no workload files")
     ap.add_argument("--force", action="store_true", help="overwrite existing workload files")
     a = ap.parse_args()
@@ -425,13 +478,24 @@ def main():
     built, sources = {}, {"tokenizer": R.SNAPSHOT}
 
     if "ladder" in groups:
-        hp = a.hotpot
-        if not hp:
+        hp, via = a.hotpot, a.hotpot_via
+        if via == "auto":
+            try:
+                import pyarrow.parquet  # noqa: F401
+                via = "parquet"
+            except ImportError:
+                via = "rows"
+                print("pyarrow is not installed: reading HotpotQA through the dataset viewer API instead")
+        if not hp and via == "parquet":
             from huggingface_hub import hf_hub_download
             hp = hf_hub_download(HOTPOT_REPO, HOTPOT_FILE, repo_type="dataset", revision=HOTPOT_REV,
                                  cache_dir=a.cache)
-        sources["hotpotqa"] = {"repo": HOTPOT_REPO, "file": HOTPOT_FILE, "revision": HOTPOT_REV,
-                               "sha256": sha256_file(hp), "license": "CC BY-SA 4.0"}
+        elif not hp:
+            hp = hotpot_rows_api(a.cache)
+        sources["hotpotqa"] = {"repo": HOTPOT_REPO, "license": "CC BY-SA 4.0", "path": hp,
+                               "sha256": sha256_file(hp),
+                               "route": ("parquet " + HOTPOT_FILE + " at revision " + HOTPOT_REV) if not hp.endswith(".json")
+                               else "dataset viewer API rows (the current revision; rows sha256 above)"}
         items = hotpot_items(hotpot_records(hp))
         pool = paragraph_pool(items)
         print(f"HotpotQA: {len(items)} usable questions, {len(pool)} distinct paragraphs")
@@ -462,7 +526,7 @@ def main():
             r["workload"], r["bucket"] = wl, b
         n = len(rows)
         lens = [r["prompt_tokens"] for r in rows]
-        need = MIN_ROWS
+        need = a.min_rows
         tag = "ok" if n >= need else "NOT WRITTEN (too few rows)"
         span = f", {min(lens)} to {max(lens)} tokens" if lens else ""
         print(f"{wl:18s} {b:4s} {n:4d} rows{span}  {tag}")

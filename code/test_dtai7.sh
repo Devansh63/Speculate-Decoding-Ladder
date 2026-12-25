@@ -186,7 +186,7 @@ echo "T1 syntax"
 for f in dtai7_job.sh dtai7_cell.sh submit_dtai7.sh push_dtai7.sh test_dtai7.sh; do
   check "bash -n $f" "bash -n '$CODE/$f'"
 done
-for f in dtai7_plan.py dtai7_io.py dtai7_check.py make_dflash_window.py build_dtai7_workloads.py ngram_replay_d7.py; do
+for f in dtai7_plan.py dtai7_io.py dtai7_check.py make_dflash_window.py build_dtai7_workloads.py ngram_replay_d7.py test_build_dtai7.py; do
   check "py_compile $f" "python3 -m py_compile '$CODE/$f'"
 done
 check "the new scripts leave the dtai3 and dtai4 files alone" "! grep -q 'router_cell.sh' '$CODE/dtai7_job.sh' || grep -q 'dtai7_cell.sh' '$CODE/dtai7_job.sh'"
